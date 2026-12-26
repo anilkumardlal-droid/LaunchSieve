@@ -76,6 +76,11 @@ export async function dashboard(
           id = data.id;
         if (req.url === "/status")
           return reply({ busy: !!worker, step, error, last, stopping });
+        if (req.url === "/shutdown" && !worker) {
+          reply({});
+          server.close();
+          return;
+        }
         if (req.url === "/history") {
           const rows = [];
           for (const name of await readdir(root))
@@ -95,7 +100,7 @@ export async function dashboard(
             typeof images !== "boolean" ||
             !Number.isInteger(limit) ||
             limit < 1 ||
-            limit > 12 ||
+            limit > 40 ||
             (base && !valid(base))
           )
             return reply({}, 400);
@@ -166,10 +171,29 @@ export async function dashboard(
           await purge(id);
           return reply({});
         }
+        if (req.url === "/visual") {
+          const { index, device } = data;
+          if (
+            !Number.isInteger(index) ||
+            index < 0 ||
+            index >= 40 ||
+            !["Mobile", "Desktop"].includes(device)
+          )
+            return reply({}, 400);
+          const view = (await load(id)).pages[index]?.report?.views.find(
+            (v) => v.device === device,
+          );
+          if (!view?.image) return reply({}, 404);
+          return reply({
+            current: view.image,
+            before: view.previous,
+            delta: view.delta?.image,
+          });
+        }
         if (req.url === "/result") {
           const b = await load(id);
           const old =
-            b.base && valid(b.base)
+            !b.baselineTarget && b.base && valid(b.base)
               ? await load(b.base).catch(() => undefined)
               : undefined;
           return reply({
@@ -181,19 +205,26 @@ export async function dashboard(
                 path: p.path,
                 status: r?.status,
                 chain: r?.chain,
-                issues: r ? changes(r, prev) : [],
+                issues: p.findings ?? (r ? changes(r, prev) : []),
+                links: r?.links,
+                scripts: r?.scripts,
+                expires: r?.expires,
+                blocked: r?.blocked,
                 views: r?.views.map((v) => ({
                   device: v.device,
+                  image: !!v.image,
                   ms: v.ms,
                   old: v.oldMs,
                   percent: v.delta?.percent,
                 })),
-                matched: !!prev,
+                matched: p.matched ?? !!prev,
               };
             }),
-            missing: old?.pages
-              .filter((p) => !b.pages.some((q) => q.key === p.key))
-              .map((p) => p.path),
+            missing:
+              b.missing ??
+              old?.pages
+                .filter((p) => !b.pages.some((q) => q.key === p.key))
+                .map((p) => p.path),
           });
         }
         if (

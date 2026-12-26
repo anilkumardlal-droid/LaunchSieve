@@ -44,6 +44,7 @@ export type Report = {
 export async function launch() {
   return chromium.launch({
     executablePath: process.env.CHROME_PATH,
+    chromiumSandbox: process.platform === "win32",
     proxy: { server: "http://127.0.0.1:1", bypass: "<-loopback>" },
     args: [
       "--disable-background-networking",
@@ -411,6 +412,7 @@ export async function scan(
         for (const href of state.links) {
           try {
             const u = new URL(href);
+            u.hash = "";
             if (
               eligible(u) &&
               u.origin === url.origin &&
@@ -426,6 +428,8 @@ export async function scan(
               paths.add(u.pathname);
           } catch {}
         }
+        for (const path of [...paths].slice(20, 100))
+          opt.discover?.(new URL(path, url).href);
         if (paths.size > 20)
           add(
             "Info",
