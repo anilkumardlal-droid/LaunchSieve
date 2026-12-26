@@ -324,6 +324,169 @@
         display: none;
       }
     }
+
+    .hero,
+    .compareHead {
+      background: linear-gradient(112deg, #102639, #0c4946);
+      color: white;
+      border: none;
+      padding: clamp(18px, 3vw, 36px);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero small,
+    .compareHead small {
+      color: #8bedd3;
+      letter-spacing: 0.14em;
+      font-weight: 650;
+    }
+    .hero p {
+      color: #cee1e7;
+      max-width: 70%;
+    }
+    .hero h2 {
+      font-size: clamp(22px, 2.3vw, 32px);
+      max-width: 75%;
+      line-height: 1.2;
+      margin: 12px 0;
+    }
+    .hero:after {
+      content: "";
+      position: absolute;
+      right: -55px;
+      top: 10px;
+      width: 220px;
+      height: 165px;
+      border: 1px solid #8ee1c973;
+      border-radius: 26px;
+      transform: rotate(-32deg);
+      box-shadow:
+        0 16px #8ee1c92e,
+        0 32px #8ee1c924,
+        0 48px #8ee1c91a;
+      pointer-events: none;
+    }
+    .hero button,
+    .compareHead button {
+      color: #0c3e38;
+      background: #a2f1d9;
+      border: 0;
+    }
+    .hero button:hover,
+    .compareHead button:hover {
+      background: white;
+    }
+    #exit {
+      margin: 22px 6px;
+      background: none;
+      color: #c0d6e0;
+      border-color: #415065;
+    }
+    .pair,
+    .viewgrid,
+    .filters,
+    .deltaCards,
+    #images {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+      margin: 10px 0 20px;
+    }
+    .pair > div,
+    .viewgrid > div {
+      min-width: 0;
+    }
+    .viewgrid > div,
+    .fix {
+      background: var(--bg);
+      padding: 15px;
+      border-radius: 12px;
+    }
+    .viewgrid strong {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: 0;
+    }
+    .fix {
+      border-left: 3px solid var(--accent);
+    }
+    .deltaCards {
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+    .deltaCards button {
+      padding: 8px 2px;
+      flex-direction: column;
+      gap: 0;
+      font-size: 13px;
+    }
+    .deltaCards b {
+      font-size: 24px;
+    }
+    .item {
+      margin-top: 18px;
+    }
+    .item b {
+      font-size: 17px;
+    }
+    h1,
+    h2,
+    h3,
+    .pair,
+    main {
+      overflow-wrap: anywhere;
+    }
+    dialog {
+      width: min(1260px, 96vw);
+      background: var(--panel);
+      color: var(--ink);
+      border: none;
+      border-radius: 16px;
+      padding: 22px;
+    }
+    dialog::backdrop {
+      background: #061625cc;
+    }
+    dialog button {
+      float: right;
+    }
+    figure {
+      margin: 0;
+      min-width: 0;
+      font-weight: 650;
+    }
+    figure img {
+      display: block;
+      width: 100%;
+      border: 1px solid var(--line);
+      margin-top: 10px;
+      border-radius: 8px;
+    }
+    @media (max-width: 850px) {
+      .deltaCards {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .hero:after {
+        display: none;
+      }
+      .hero p,
+      .hero h2 {
+        max-width: 100%;
+      }
+      #exit {
+        position: absolute;
+        right: 8px;
+        top: 8px;
+        margin: 0;
+        font-size: 12px;
+      }
+      .filters {
+        gap: 4px;
+      }
+      #images {
+        grid-template-columns: 1fr;
+      }
+    }
   </style>
   <aside>
     <strong
@@ -332,10 +495,11 @@
       >LaunchSieve</strong
     >
     <nav aria-label="Workspace"></nav>
+    <button id="exit">Exit LaunchSieve</button>
   </aside>
   <main>
     <header>
-      <div><em>● Local workspace</em> <small>1.1 alpha</small></div>
+      <div><em>● Local workspace</em> <small>1.1 alpha 2</small></div>
       <div class="actions">
         <button id="mode" aria-label="Switch color theme"></button
         ><button class="primary" data-go="New scan">＋ New scan</button>
@@ -345,5 +509,6 @@
     <div id="live" aria-live="polite"></div>
     <div id="screen">Loading history…</div>
   </main>
+  <dialog aria-label="Visual evidence"></dialog>
   <script src="/desk.js"></script>
 </html>

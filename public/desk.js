@@ -85,7 +85,7 @@ const panel = (r) =>
       : "") +
   "</div></article>";
 const fields = () =>
-  '<label>Page limit (1–12)<input name="limit" type="number" required min="1" max="12" value="' +
+  '<label>Page limit (1–40)<input name="limit" type="number" required min="1" max="40" value="' +
   esc(localStorage.pages || 3) +
   '"></label><label><input name="images" type="checkbox" ' +
   (localStorage.images === "off" ? "" : "checked") +
@@ -101,7 +101,11 @@ function show(n, id = "") {
   const projects = [...new Set(rows.map((r) => new URL(r.target).origin))];
   if (n === "Overview")
     content +=
-      '<p>Deployment checks across your local projects</p><div class="metrics">' +
+      '<section class="hero"><small>DEPLOYMENT REVIEW</small><h2>What changed since the last release?</h2><p>Compare layouts, policy headers, search metadata and page load times.</p>' +
+      (rows.length
+        ? button("compare", rows[0].id, "Compare with latest scan")
+        : button("go", "New scan", "Capture a baseline")) +
+      '</section><div class="metrics">' +
       ["Projects", "Scans", "Pages checked"]
         .map(
           (s, i) =>
@@ -184,102 +188,138 @@ function show(n, id = "") {
           "</button></form>";
   }
   screenEl.innerHTML = content;
+  if ($("#scan") && id) {
+    const prev = rows.find((x) => x.id === id);
+    if (prev) {
+      $("#scan [name=limit]").value = prev.limit;
+      $("#scan [name=images]").checked = prev.images;
+    }
+  }
   if ($("#scan select"))
     $("#scan select").onchange = (e) => {
       const t = rows.find((r) => r.id === e.target.value).target;
       $("#scan input[name=url]").value = t.includes("[") ? "" : t;
     };
 }
+const category = (i) => (i.group === "Policy" ? "Security" : i.group);
+const compareLabels = [
+  "New",
+  "Changed",
+  "Resolved",
+  "Existing",
+  "Unverified",
+  "Observed",
+];
 async function result(id) {
   show("Reports", id);
-  screenEl.textContent = "Loading report…";
+  screenEl.textContent = "Opening evidence…";
   const r = await api("result", { id });
   if (selected !== id) return;
   const all = r.pages.flatMap((p) => p.issues);
-  screenEl.innerHTML =
-    "<h1>Scan report</h1><h2>" +
-    esc(r.target) +
-    "</h2><p>" +
-    esc(r.state) +
-    " · " +
-    date(r.time) +
-    " · " +
-    r.pages.length +
-    " attempted / " +
-    r.discovered +
-    ' discovered</p><div class="actions">' +
-    downloads(id) +
-    button("again", id, "Rescan") +
-    button("compare", id, "Compare") +
-    "</div>" +
-    (r.base
-      ? "<section><h2>Deployment changes</h2><p>" +
-        esc(
-          rows.find((x) => x.id === r.base)?.target ||
-            "Baseline deleted. See saved HTML.",
-        ) +
-        "</p>" +
-        ["New", "Resolved", "Existing", "Unverified"]
-          .map((c) => c + " " + all.filter((i) => i.change === c).length)
-          .join(" · ") +
-        "<p>Not revisited · " +
-        esc(r.missing?.join(", ") || "—") +
-        "</p>Resolved means no longer observed. Review screenshots and link chains in HTML.</section>"
-      : "") +
-    '<label>Filter findings<input id="filter" type="search" placeholder="Severity, change, issue or fix"></label>' +
-    r.pages
-      .map(
-        (p) =>
-          "<article><h2>" +
-          esc(p.path) +
-          "</h2>" +
-          (p.status
-            ? "<p>HTTP " +
-              esc(p.chain.join(" → ")) +
-              (r.base && !p.matched ? " · No baseline match" : "") +
-              "</p>" +
-              p.views
-                .map(
-                  (v) =>
-                    esc(v.device) +
-                    " · " +
-                    (v.old != null ? v.old + " → " : "") +
-                    v.ms +
-                    " ms" +
-                    (v.percent != null
-                      ? " · " + v.percent + "% pixels changed"
-                      : ""),
-                )
-                .join("<br>")
-            : "Unverified. Check DNS, TLS and page availability.") +
-          p.issues
-            .map(
-              (i) =>
-                '<div class="item"><em class="' +
-                i.severity +
-                '">' +
-                i.severity +
-                "</em> " +
-                esc([i.change, i.group, i.device].join(" · ")) +
-                "<b>" +
-                esc(i.title) +
-                "</b>" +
-                esc(i.fix) +
-                "</div>",
-            )
-            .join("") +
-          "</article>",
-      )
-      .join("");
-  $("#filter").oninput = (e) =>
-    document
-      .querySelectorAll(".item")
-      .forEach(
-        (x) =>
-          (x.hidden = !x.textContent
-            .toLowerCase()
-            .includes(e.target.value.toLowerCase())),
+  const baseline =
+    r.baselineTarget || rows.find((t) => t.id === r.base)?.target;
+  const options = (values) =>
+    values.map((v) => "<option>" + esc(v) + "</option>").join("");
+  screenEl.innerHTML = `
+  <div class="row"><div><small>REPORT / ${date(r.time)}</small><h1>${r.base ? "Deployment changes" : "Scan report"}</h1></div><div class="actions">${downloads(id)}</div></div>
+  <section class="compareHead"><div class="pair">${r.base ? "<div><small>BEFORE</small><h3>" + esc(baseline || "Baseline unavailable") + "</h3></div>" : ""}<div><small>${r.base ? "AFTER" : "WEBSITE"}</small><h3>${esc(r.target)}</h3></div></div>
+  <div class="row"><span>${esc(r.state)} · ${r.pages.length} attempted / ${r.discovered} discovered · ${r.pages.filter((p) => !p.status).length} unverified</span><div class="actions">${button("again", id, "Rescan")}${button("compare", id, "Compare")}</div></div></section>
+  ${r.base ? '<div class="deltaCards">' + compareLabels.map((c) => '<button data-change="' + c + '"><b>' + all.filter((i) => i.change === c).length + "</b>" + c + "</button>").join("") + "</div><p>Resolved means no longer observed. Unmatched routes are excluded from the new issue count.</p>" : ""}
+  ${r.missing?.length ? "<details><summary>Not revisited · " + r.missing.length + "</summary>" + r.missing.map(esc).join("<br>") + "</details>" : ""}
+  <div class="filters"><input id="filter" aria-label="Filter findings" type="search" placeholder="Search issues, paths and fixes"><select aria-label="Change" id="change"><option value="">All changes</option>${options(compareLabels)}</select><select id="area" aria-label="Category"><option value="">All categories</option>${options([...new Set(all.map(category))].sort())}</select></div>
+  <p id="total" role="status"></p>
+  ${r.pages
+    .map(
+      (
+        p,
+        j,
+      ) => `<article><div class="row"><h2>${esc(p.path)}</h2><em>${p.status ? "HTTP " + esc(p.chain.join(" → ")) : "Unverified"}</em></div>
+  ${
+    p.status
+      ? `
+  <p>${r.base && !p.matched ? "No matching baseline · " : ""}${p.blocked} requests blocked · TLS expiry ${esc(p.expires || "unavailable")}</p>
+  <div class="viewgrid">${p.views.map((v) => `<div><strong>${esc(v.device)}</strong><p>${v.old != null ? v.old + " → " : ""}${v.ms} ms ${v.percent != null ? " · " + v.percent + "% pixels changed" : ""}</p>${v.image ? button("visual", j + ":" + v.device, v.percent != null ? "Inspect difference" : "View screenshot") : "Capture disabled"}</div>`).join("")}</div>
+  <details><summary>Link responses (${p.links.length}) and external scripts (${p.scripts.length})</summary>${p.links.map((l) => "<p>" + esc(l.path) + " · " + esc(l.chain.join(" → ")) + "</p>").join("")}${p.scripts.map(esc).join("<br>")}</details>`
+      : "<p>Could not check this route. Verify access, DNS, response size and HTTPS.</p>"
+  }
+  ${p.issues
+    .map(
+      (
+        i,
+      ) => `<div class="item" data-area="${esc(category(i))}" data-state="${esc(i.change)}"><em class="${esc(i.severity)}">${esc(i.severity)}</em> <em>${esc(i.change)}</em> ${esc(category(i))} · ${esc(i.device)}
+  <b>${esc(i.title)}</b>${i.change === "Changed" ? "<small>Before · " + esc(i.previous) + "</small>" : ""}
+  <p>${esc(i.cause)}</p><div class="fix">${i.change === "Resolved" ? "Previous recommendation" : "Recommended action"} · ${esc(i.fix)}</div></div>`,
+    )
+    .join("")}
+  </article>`,
+    )
+    .join("")}`;
+  const apply = () => {
+    let count = 0;
+    for (const x of document.querySelectorAll(".item")) {
+      x.hidden = !!(
+        ($("#area").value && $("#area").value !== x.dataset.area) ||
+        ($("#change").value && $("#change").value !== x.dataset.state) ||
+        !(
+          x.closest("article").querySelector("h2").textContent +
+          " " +
+          x.textContent
+        )
+          .toLowerCase()
+          .includes($("#filter").value.toLowerCase())
       );
+      if (!x.hidden) count++;
+    }
+    $("#total").textContent =
+      count +
+      " of " +
+      all.length +
+      " findings · timings include interception delays";
+  };
+  for (const x of document.querySelectorAll(".filters>*")) x.oninput = apply;
+  for (const x of document.querySelectorAll("[data-change]"))
+    x.onclick = () => {
+      $("#change").value =
+        $("#change").value === x.dataset.change ? "" : x.dataset.change;
+      apply();
+    };
+  apply();
+}
+async function visual(button) {
+  const [n, device] = button.dataset.visual.split(":");
+  const modal = $("dialog");
+  modal.innerHTML =
+    '<button id="close">Close</button><h2>' +
+    esc(device) +
+    ' evidence</h2><div id="images">Loading captures…</div>';
+  modal.showModal();
+  $("#close").onclick = () => modal.close();
+  const container = $("#images");
+  try {
+    const data = await api("visual", {
+      id: selected,
+      index: Number(n),
+      device,
+    });
+    if (!modal.open || !container.isConnected) return;
+    container.innerHTML = "";
+    for (const [key, name] of [
+      ["before", "Before"],
+      ["current", "Current"],
+      ["delta", "Pixel difference"],
+    ]) {
+      if (!data[key]) continue;
+      const figure = document.createElement("figure"),
+        image = new Image();
+      image.src = "data:image/png;base64," + data[key];
+      image.alt = name + " " + device;
+      figure.textContent = name;
+      figure.append(image);
+      container.append(figure);
+    }
+  } catch (e) {
+    container.textContent = e.message;
+  }
 }
 document.onsubmit = async (e) => {
   e.preventDefault();
@@ -295,6 +335,7 @@ document.onsubmit = async (e) => {
     return;
   }
   try {
+    if (busy) throw Error("A scan is already running.");
     await api("start", d);
     busy = true;
     show("Overview");
@@ -308,6 +349,16 @@ document.onclick = async (e) => {
   if (!b) return;
   const d = b.dataset;
   try {
+    if (d.visual) await visual(b);
+    if (
+      b.id === "exit" &&
+      confirm("Stop the local server? Close this tab after shutdown.")
+    ) {
+      await api("shutdown");
+      document.body.textContent =
+        "LaunchSieve has stopped. You can close this tab.";
+      return;
+    }
     if (d.go) show(d.go);
     if (d.view) await result(d.view);
     if (d.again) show("New scan", d.again);
@@ -336,10 +387,15 @@ async function poll() {
     busy = true;
     if (lastStep !== s.step) {
       lastStep = s.step;
+      const match = /^Page (\d+) \/ (\d+)/.exec(s.step);
       $("#live").innerHTML =
         "<section><b>" +
         esc(s.step) +
-        '</b><progress aria-label="Scan in progress"></progress><div class="actions">' +
+        '</b><progress aria-label="Scan in progress" ' +
+        (match
+          ? 'value="' + (Number(match[1]) - 1) + '" max="' + match[2] + '"'
+          : "") +
+        '></progress><div class="actions">' +
         (s.stopping ? "" : button("control", "stop", "Stop")) +
         button("control", "cancel", "Cancel") +
         "</div></section>";
@@ -358,6 +414,21 @@ api("history")
     rows = r;
     show(page);
     poll().catch(fail);
-    setInterval(() => poll().catch(fail), 1000);
+    let pending = false;
+    const timer = setInterval(async () => {
+      if (!$("#live")) {
+        clearInterval(timer);
+        return;
+      }
+      if (pending) return;
+      pending = true;
+      try {
+        await poll();
+      } catch (e) {
+        fail(e);
+      } finally {
+        pending = false;
+      }
+    }, 850);
   })
   .catch(fail);
