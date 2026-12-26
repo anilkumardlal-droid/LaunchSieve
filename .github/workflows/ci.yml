@@ -32,6 +32,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: launchsieve
-      - run: gh release create "$GITHUB_REF_NAME" launchsieve-*.tgz --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
+      - name: Draft a release only for tags without an existing release
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists. Leaving it unchanged."
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" launchsieve-*.tgz --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
