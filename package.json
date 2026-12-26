@@ -1,0 +1,48 @@
+{
+  "name": "launchsieve",
+  "version": "1.0.0",
+  "description": "Owner-operated, same-origin deployment checks with portable visual reports",
+  "main": "build/engine.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "build": "tsc && node assemble.mjs",
+    "browser": "playwright-core install chromium --only-shell"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "axe-core": "4.14.1",
+    "fast-xml-parser": "5.12.2",
+    "ipaddr.js": "2.5.0",
+    "pixelmatch": "8.0.0",
+    "playwright-core": "1.66.1",
+    "pngjs": "7.0.0",
+    "robots-parser": "3.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/pngjs": "6.0.5",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  },
+  "types": "build/engine.d.ts",
+  "bin": {
+    "launchsieve": "build/cli.js"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "files": [
+    "build",
+    "docs",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "NOTICE.md"
+  ]
+}
