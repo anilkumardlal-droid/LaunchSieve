@@ -1,0 +1,472 @@
+import { chromium } from "playwright-core";
+import { createHash } from "node:crypto";
+import axe from "axe-core";
+import { transport, validate } from "./net.js";
+import { diff, safePath } from "./compare.js";
+import { checkForms } from "./forms.js";
+import { extras } from "./extras.js";
+export type Finding = {
+  level: "Error" | "Warning" | "Info";
+  group: string;
+  title: string;
+  fix: string;
+  device: string;
+};
+type View = {
+  device: string;
+  width: number;
+  height: number;
+  ms: number;
+  image: string;
+  overflow: number;
+  previous?: string;
+  delta?: ReturnType<typeof diff>;
+  oldMs?: number;
+};
+export type Report = {
+  schema: 1;
+  time: string;
+  target: string;
+  phase: string;
+  status: number;
+  chain: number[];
+  expires?: string;
+  views: View[];
+  issues: Finding[];
+  links: { path: string; status: number; chain: number[] }[];
+  seo: Record<string, string>;
+  baseline?: string;
+  blocked: number;
+  forms: number;
+  scripts: string[];
+  browser: string;
+};
+export async function launch() {
+  return chromium.launch({
+    executablePath: process.env.CHROME_PATH,
+    proxy: { server: "http://127.0.0.1:1", bypass: "<-loopback>" },
+    args: [
+      "--disable-background-networking",
+      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    ],
+  });
+}
+export async function scan(
+  target: string,
+  opt: {
+    authorized: boolean;
+    forms?: boolean;
+    local?: boolean;
+    baseline?: Report;
+    phase?: "pre" | "post";
+    screenshots?: boolean;
+  },
+) {
+  if (opt.authorized !== true) throw Error("Owner authorization required");
+  if (opt.forms && !opt.local)
+    throw Error("Form checks require a local test environment");
+  const url = validate(target, !!opt.local),
+    net = await transport(url, !!opt.local),
+    base = opt.baseline;
+  if (base && (base.schema !== 1 || base.views?.length !== 2))
+    throw Error("Invalid baseline");
+  const first = await net.follow(url);
+  const report: Report = {
+    schema: 1,
+    target: url.origin + safePath(url.pathname),
+    time: new Date().toISOString(),
+    phase: opt.phase || "pre",
+    status: first.code,
+    chain: first.chain,
+    expires: first.expires,
+    views: [],
+    links: [],
+    issues: [],
+    seo: {},
+    baseline: base?.time,
+    blocked: 0,
+    forms: 0,
+    scripts: [],
+    browser: "",
+  };
+  function add(
+    level: Finding["level"],
+    group: string,
+    title: string,
+    fix: string,
+    device = "Site",
+  ) {
+    if (report.issues.length < 150)
+      report.issues.push({ level, group, title, fix, device });
+  }
+  if (first.code >= 400)
+    add(
+      "Error",
+      "HTTP",
+      "Page returned " + first.code,
+      "Check the deployed route and fallback file.",
+    );
+  if (first.chain.length > 2)
+    add(
+      "Warning",
+      "HTTP",
+      "Multiple redirects",
+      "Link directly to the final page.",
+    );
+  const browser = await launch();
+  report.browser = browser.version();
+  try {
+    for (const [device, width, height] of [
+      ["Desktop", 1440, 900],
+      ["Mobile", 390, 844],
+    ] as const) {
+      const context = await browser.newContext({
+        viewport: { width, height },
+        isMobile: device === "Mobile",
+        hasTouch: device === "Mobile",
+        serviceWorkers: "block",
+        acceptDownloads: false,
+        reducedMotion: "reduce",
+        locale: "en-US",
+        timezoneId: "UTC",
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(12000);
+      let js = 0,
+        consoleErrors = 0,
+        failed = 0,
+        main = false;
+      page.on("pageerror", () => js++);
+      page.on("console", (m) => {
+        if (m.type() === "error") consoleErrors++;
+      });
+      context.on("page", (p) => {
+        if (p !== page) void p.close().catch(() => {});
+      });
+      await context.routeWebSocket("**/*", (ws) => ws.close());
+      await context.route("**/*", async (route) => {
+        const req = route.request(),
+          u = new URL(req.url());
+        try {
+          const nav = req.isNavigationRequest();
+          if (
+            u.origin !== url.origin ||
+            req.method() !== "GET" ||
+            (nav && (main || u.href !== first.url.href)) ||
+            ["xhr", "fetch", "eventsource", "ping"].includes(req.resourceType())
+          ) {
+            report.blocked++;
+            return await route.abort();
+          }
+          if (nav) main = true;
+          const r = nav ? first : await net.get(u);
+          if (r.code >= 400) failed++;
+          const headers: Record<string, string> = {};
+          for (const k of [
+            "content-type",
+            "content-security-policy",
+            "content-encoding",
+            "x-content-type-options",
+            "referrer-policy",
+            "content-language",
+          ])
+            if (typeof r.headers[k] === "string") headers[k] = r.headers[k];
+          if (
+            r.headers.location &&
+            new URL(r.headers.location, u).origin === url.origin
+          )
+            headers.location = r.headers.location;
+          await route.fulfill({ status: r.code, headers, body: r.body });
+        } catch {
+          failed++;
+          await route.abort().catch(() => {});
+        }
+      });
+      await page.goto(first.url.href, { waitUntil: "load", timeout: 30000 });
+      await page.waitForTimeout(300);
+      const state = await page.evaluate(() => {
+        const meta = (name: string) =>
+          document
+            .querySelector<HTMLMetaElement>('meta[name="' + name + '"]')
+            ?.content.trim() || "";
+        const nav = performance.getEntriesByType(
+          "navigation",
+        )[0] as PerformanceNavigationTiming;
+        return {
+          title: document.title.trim(),
+          description: meta("description"),
+          robots: meta("robots"),
+          viewport: meta("viewport"),
+          canonical:
+            document.querySelector<HTMLLinkElement>('link[rel~="canonical"]')
+              ?.href || "",
+          h1: document.querySelectorAll("h1").length,
+          overflow: Math.max(
+            0,
+            document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          ),
+          ms: Math.round(nav.loadEventEnd - nav.startTime),
+          links: Array.from(document.links, (a) => a.href).slice(0, 500),
+          forms: document.forms.length,
+          scripts: Array.from(document.scripts, (s) => s.src)
+            .filter(Boolean)
+            .slice(0, 100),
+          insecure:
+            location.protocol === "https:" &&
+            Array.from(
+              document.querySelectorAll(
+                "img,script,iframe,video,audio,source,link[rel=stylesheet]",
+              ),
+            ).some((e) =>
+              /^http:/i.test(
+                e.getAttribute("src") || e.getAttribute("href") || "",
+              ),
+            ),
+        };
+      });
+      if (js)
+        add(
+          "Error",
+          "Runtime",
+          js + " uncaught JavaScript error(s)",
+          "Reproduce with DevTools and fix the first uncaught exception.",
+          device,
+        );
+      if (consoleErrors)
+        add(
+          "Warning",
+          "Runtime",
+          consoleErrors + " browser console error(s)",
+          "Check DevTools, including resources blocked by scan policy.",
+          device,
+        );
+      if (failed)
+        add(
+          "Warning",
+          "HTTP",
+          failed + " document or resource failure(s)",
+          "Inspect missing assets or resource limits.",
+          device,
+        );
+      if (
+        state.overflow ||
+        (device === "Mobile" &&
+          !/width\s*=\s*device-width/i.test(state.viewport))
+      )
+        add(
+          "Error",
+          "Layout",
+          "Viewport or overflow issue (" + state.overflow + "px)",
+          "Set width=device-width and remove fixed minimum widths.",
+          device,
+        );
+      const view: View = {
+        device,
+        width,
+        height,
+        ms: state.ms,
+        overflow: state.overflow,
+        image: "",
+      };
+      if (opt.screenshots !== false)
+        view.image = (
+          await page.screenshot({
+            animations: "disabled",
+            mask: [
+              page.locator(
+                "input,textarea,[contenteditable=true],[data-private]",
+              ),
+            ],
+          })
+        ).toString("base64");
+      const prev = base?.views.find((v) => v.device === device);
+      if (prev) {
+        view.oldMs = prev.ms;
+        if (state.ms > prev.ms * 1.3 + 250)
+          add(
+            "Warning",
+            "Performance",
+            "Load time increased",
+            "Repeat under the same conditions and inspect blocking assets.",
+            device,
+          );
+        if (prev.image && view.image) {
+          view.previous = prev.image;
+          view.delta = diff(prev.image, view.image);
+          if (view.delta.percent > 0.5)
+            add(
+              "Warning",
+              "Visual",
+              view.delta.percent + "% of pixels changed",
+              "Compare before and after. Approve only intended changes.",
+              device,
+            );
+        } else
+          add(
+            "Info",
+            "Visual",
+            "Comparison unavailable",
+            "Enable screenshots on both runs.",
+            device,
+          );
+      }
+      report.views.push(view);
+      if (device === "Desktop") {
+        const hash = (s: string) =>
+          s ? createHash("sha256").update(s).digest("hex") : "";
+        report.seo = {
+          title: hash(state.title),
+          description: hash(state.description),
+          canonical: hash(state.canonical.replace(url.origin, "")),
+          robots: hash(state.robots),
+          h1: String(state.h1),
+        };
+        for (const field of ["title", "description", "canonical"] as const)
+          if (!state[field])
+            add(
+              "Warning",
+              "SEO",
+              "Missing " + field,
+              "Provide a unique " + field + " in the document head.",
+            );
+        if (state.h1 !== 1)
+          add(
+            "Warning",
+            "SEO",
+            state.h1 + " H1 headings",
+            "Use one descriptive main heading.",
+          );
+        if (/noindex/i.test(state.robots))
+          add(
+            "Warning",
+            "SEO",
+            "Indexing disabled",
+            "Confirm this is intentional for this environment.",
+          );
+        if (base)
+          for (const k in report.seo)
+            if (report.seo[k] !== base.seo[k])
+              add(
+                "Warning",
+                "SEO",
+                "Changed " + k,
+                "Review the rendered " + k + " against the approved version.",
+              );
+        report.forms = state.forms;
+        if (opt.forms) await checkForms(page, add);
+        await extras({ first, net, state, report, add });
+        const paths = new Set<string>();
+        for (const href of state.links) {
+          try {
+            const u = new URL(href);
+            if (
+              u.origin === url.origin &&
+              u.protocol === url.protocol &&
+              !u.search &&
+              !u.username &&
+              !u.password &&
+              u.pathname !== first.url.pathname &&
+              !/logout|signout|delete|unsubscribe|remove|confirm|activate|reset/i.test(
+                u.pathname,
+              )
+            )
+              paths.add(u.pathname);
+          } catch {}
+        }
+        if (paths.size > 20)
+          add(
+            "Info",
+            "Links",
+            "Link limit reached",
+            "Check remaining routes in separate scans.",
+          );
+        for (const path of [...paths].slice(0, 20)) {
+          try {
+            const res = await net.follow(new URL(path, url), "HEAD");
+            report.links.push({
+              path: safePath(path),
+              status: res.code,
+              chain: res.chain,
+            });
+            if (res.code >= 400)
+              add(
+                [404, 410].includes(res.code) ? "Error" : "Warning",
+                "Links",
+                res.code + " · " + safePath(path),
+                "Verify the destination and update its href. Some servers reject HEAD.",
+              );
+          } catch {
+            add(
+              "Warning",
+              "Links",
+              "Unverified " + safePath(path),
+              "Review redirects, timeouts and origin restrictions.",
+            );
+          }
+        }
+      }
+      try {
+        await page.evaluate(axe.source);
+        const violations = await page.evaluate(async () => {
+          const result = await (window as any).axe.run({
+            runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] },
+          });
+          return result.violations.map((v: any) => ({
+            id: v.id,
+            help: v.help,
+            n: v.nodes.length,
+            impact: v.impact,
+          }));
+        });
+        for (const v of violations)
+          add(
+            v.impact === "critical" ? "Error" : "Warning",
+            "Accessibility",
+            v.id + " · " + v.n + " affected",
+            v.help,
+            device,
+          );
+      } catch {
+        add(
+          "Warning",
+          "Accessibility",
+          "Audit incomplete",
+          "Check CSP and run axe manually.",
+          device,
+        );
+      }
+      await context.close();
+    }
+    if (base) {
+      for (const item of report.links) {
+        const old = base.links.find((l) => l.path === item.path);
+        if (old && old.status !== item.status)
+          add(
+            "Warning",
+            "Links",
+            "Status changed · " + item.path,
+            old.status + " → " + item.status + ". Check deployment routing.",
+          );
+      }
+      for (const host of report.scripts)
+        if (!base.scripts.includes(host))
+          add(
+            "Warning",
+            "Policy",
+            "New script provider · " + host,
+            "Review ownership and privacy before shipping.",
+          );
+    }
+    if (report.blocked)
+      add(
+        "Info",
+        "Scope",
+        report.blocked + " requests blocked",
+        "Third-party resources, dynamic requests and additional navigation are isolated. Check interactive flows separately.",
+      );
+    return report;
+  } finally {
+    await browser.close();
+  }
+}
