@@ -43,12 +43,19 @@ test(
       if (q.url === "/robots.txt") return r.end("User-agent: *\nAllow: /");
       if (q.url === "/sitemap.xml")
         return r.end(
+          "<sitemapindex><sitemap><loc>" +
+            origin +
+            "/part.xml</loc></sitemap></sitemapindex>",
+        );
+      if (q.url === "/part.xml")
+        return r.end(
           "<urlset><url><loc>" + origin + "/map</loc></url></urlset>",
         );
       if (q.url === "/broken.png") {
         r.statusCode = 404;
         return r.end();
       }
+      if (!after) r.setHeader("x-content-type-options", "nosniff");
       r.setHeader("content-type", "text/html");
       r.end(
         '<!doctype html><html lang="en"><title>Shop ' +
@@ -142,6 +149,31 @@ test(
     await p.getByText("Deployment changes").waitFor();
     assert.match(await p.innerText("main"), /Image failed/);
     assert.match(await p.innerText("main"), /pixels changed/);
+    await click("[data-visual]");
+    await p.locator("dialog img").nth(2).waitFor();
+    await p.waitForFunction(() =>
+      [...document.querySelectorAll("dialog img")].every(
+        (i) => i.naturalWidth > 0,
+      ),
+    );
+    await click("#close");
+    await p.selectOption("#area", "Security");
+    await click('[data-change="New"]');
+    assert.match(await p.innerText("main"), /Missing x-content-type-options/);
+    assert.equal(
+      await p.locator('.item:visible:not([data-area="Security"])').count(),
+      0,
+    );
+    for (const width of [320, 390, 768, 1440]) {
+      await p.setViewportSize({ width, height: 850 });
+      assert.ok(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      if (process.env.REVIEW_SHOTS)
+        await p.screenshot({ path: "artifacts/review-" + width + ".png" });
+    }
     await click("[data-again]");
     await p.check("[name=authorized]");
     await click("#scan button");
@@ -169,3 +201,28 @@ test(
     assert.deepEqual(errors, []);
   },
 );
+
+test("Count changes and unverified links are not reported as fixes", () => {
+  const finding = {
+    group: "Accessibility",
+    device: "Mobile",
+    level: "Warning",
+    title: "image-alt · 4 affected",
+  };
+  const old = {
+    issues: [finding, { ...finding, group: "Links", title: "404 · /help" }],
+  };
+  const rows = changes(
+    {
+      status: 200,
+      links: [],
+      issues: [{ ...finding, title: "image-alt · 2 affected" }],
+    },
+    old,
+  );
+  assert.deepEqual(
+    rows.map((x) => x.change),
+    ["Changed", "Unverified"],
+  );
+  assert.ok(rows.every((x) => x.cause));
+});
