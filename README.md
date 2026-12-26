@@ -1,21 +1,27 @@
 # LaunchSieve
 
-A deployment QA engine and offline report viewer for sites you own. Compare a preview with a deployed page without uploading scan data to a service. MIT · v1.1.0-alpha.1 · Node 24 recommended.
+A deployment QA engine and offline report viewer for sites you own. Compare a preview with a deployed page without uploading scan data to a service. MIT · v1.1.0-alpha.2 · Node 24 recommended.
 
 [Official site](https://launchsieve.pages.dev/) · [Stable 1.0.0](https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.0.0) · [Audit](AUDIT.md)
+
+## Windows x64 preview
+
+The standalone installer is a **prerelease**. Get the matching Setup.exe and SHA256SUMS.txt from [GitHub Releases](https://github.com/anilkumardlal-droid/LaunchSieve/releases). It is unsigned. Verify the file hash before opening. Do not disable Windows protection. Windows 10 build 19041+ and Windows 11 x64 are targets. The automated installation suite uses Windows Server 2025, not either client edition.
+
+Install for your user account. Use the desktop or Start menu shortcut. The launcher starts a private local server and opens the dashboard in your default browser. The package contains Node.js, production libraries and Chromium. The scanner requires network access to the authorized site. Choose Exit LaunchSieve before uninstalling from Windows Settings → Apps. Existing local reports are retained. The build records the Chromium snapshot origin and digest in Browser-source.txt and includes license notices. Use a current build in an isolated account. No automatic updater is included.
 
 ## Dashboard alpha
 
 This branch is for evaluation. The stable download still contains the earlier offline viewer. Download this branch as a ZIP and extract to a fresh writable folder. Install Node.js 24 with npm from nodejs.org. First launch needs network access for dependencies and the Playwright browser. Use a disposable environment and inspect trusted sources before running.
 
-- Windows 10/11 x64 — double-click LaunchSieve.cmd in the extracted folder. A separate CI portable bundle includes JS dependencies and compiled files. Both require Node 24. Neither is a signed MSI or EXE. Never disable Windows protection.
+- Windows 10/11 x64 — double-click LaunchSieve.cmd in the extracted folder. The source launcher needs Node 24. The standalone Setup.exe includes its runtime. Never disable Windows protection.
 - macOS — run sh LaunchSieve.command from the extracted folder in Terminal. Follow normal macOS security checks.
 - Linux — use sh LaunchSieve.command with the Chromium system libraries installed. See below for the optional system dependency command.
 - Keep the terminal open. If browser launch fails, open the printed private address on the same computer. Never share this address. Stop with Ctrl+C. Install updates in a new folder. Delete the folder to uninstall. Reports are separate.
 
-Select New scan, supply an authorized anonymous HTTPS page, choose 1–12 pages and confirm permission. The dashboard groups projects by origin. Stop finishes the current page and exports partial work. Cancel discards the run. History persists under ~/.launchsieve/runs by default. Delete from History to remove local copies. Remove exports separately. Defaults and theme use browser storage for the current local origin, which changes across restarts.
+Select New scan, supply an authorized anonymous HTTPS page, choose 1–40 pages and confirm permission. The dashboard groups projects by origin. Stop finishes the current page and exports partial work. Cancel discards the run. History persists under ~/.launchsieve/runs by default. Delete from History to remove local copies. Remove exports separately. Defaults and theme use browser storage for the current local origin, which changes across restarts.
 
-Compare uses a saved baseline and scans the same deployment or a new staging or production URL. Exact pathname hashes match across hosts. New, existing and resolved rows compare group, device and title. Count changes may produce a new and resolved pair. Incomplete coverage can change findings. Open saved HTML or PDF for side-by-side screenshots, pixel diffs, per-page status chains and recommendations. Keep baseline data until comparison review is complete. Batch JSON embeds per-page reports. It is a different format from a single CLI report.
+Compare uses a saved baseline and scans the same deployment or a new staging or production URL. Exact pathname hashes match across hosts. New, changed, existing and resolved rows compare category, device and normalized finding title. Inspect difference opens before, current and pixel difference images on demand. Category filters include Security, SEO and Performance when corresponding findings exist. Comparison evidence is saved with new runs even if the baseline is later removed. Incomplete coverage can change findings. Open saved HTML or PDF for side-by-side screenshots, pixel diffs, per-page status chains and recommendations. Keep baseline data until comparison review is complete. Batch JSON embeds per-page reports. It is a different format from a single CLI report.
 
 ## Local workflow recipes
 
@@ -42,7 +48,7 @@ $env:CHROME_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
 In a clean npm project run:
 
 ```sh
-npm install ./launchsieve-1.1.0-alpha.1.tgz
+npm install ./launchsieve-1.1.0-alpha.2.tgz
 npx playwright-core install chromium --only-shell
 npx launchsieve dashboard
 ```
@@ -83,4 +89,4 @@ CI tests a local fixture on pushes and pull requests. A v-prefixed tag creates a
 
 ## Limits
 
-CLI scans one page. Dashboard samples up to 12 pages. Two Chromium viewports, same-origin assets and up to 20 internal HEAD checks. No login, signup or form submission, hosted service, vulnerability testing, cross-browser suite or full-site crawl. JS applications depending on third parties or API calls may render incompletely. See docs/architecture.md for comparison rules and coverage. Open SECURITY.md before handling reports.
+CLI scans one page. Dashboard samples up to 40 pages. Two Chromium viewports, same-origin assets and up to 20 internal HEAD checks. No login, signup or form submission, hosted service, vulnerability testing, cross-browser suite or full-site crawl. JS applications depending on third parties or API calls may render incompletely. See docs/architecture.md for comparison rules and coverage. Open SECURITY.md before handling reports.

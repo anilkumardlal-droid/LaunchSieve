@@ -1,5 +1,9 @@
 # Change log
 
+## 1.1.0-alpha.2
+
+Visual review in the dashboard, normalized issue changes, retained comparisons, page coverage and a Windows x64 installer pipeline. Pre-release only.
+
 ## 1.1.0-alpha.1 — unreleased
 
 Local dashboard, bounded multi-page jobs, exports, comparison, workflow recipes and platform checks. See AUDIT.md for limits.

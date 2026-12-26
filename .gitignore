@@ -4,3 +4,8 @@ build/
 *.tgz
 .env*
 artifacts/
+windows/payload/
+windows/chrome-win/
+windows/out/
+windows/*.zip
+windows/*.exe
