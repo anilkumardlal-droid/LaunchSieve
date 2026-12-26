@@ -265,28 +265,39 @@
           href="https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.0.0"
           >Download v1.0.0 ↗</a
         ><a href="#changes">Changelog</a>
-        <h3>Try the local dashboard alpha</h3>
+        <h3>Windows x64 · Dashboard preview</h3>
         <p>
-          For testing only. Install Node.js 24, extract the Windows ZIP into a
-          new folder and open LaunchSieve.cmd on Windows. The first run
-          downloads Chromium. This portable build is unsigned. Keep the terminal
-          open. On macOS and Linux, see the alpha guide. Use trusted read-only
-          sites only. Scans sample up to 12 pages.
+          LaunchSieve 1.1.0-alpha.2 includes Node.js and ungoogled Chromium.
+          Install for your account and open LaunchSieve Preview from the desktop
+          or Start menu. Use New scan on an authorized read-only site, then
+          Compare to review a later deployment. Runs sample up to 40 pages.
+          Reports stay local.
+        </p>
+        <p>
+          <strong>Unsigned prerelease.</strong> The installer was tested on
+          Windows Server 2025. Windows 10 (build 19041+) and Windows 11 x64 are
+          targets awaiting client testing. Verify the checksum before
+          installing. Keep Windows protection enabled.
         </p>
         <a
           class="btn"
-          href="https://github.com/anilkumardlal-droid/LaunchSieve/releases/download/v1.1.0-alpha.1/LaunchSieve-Windows-1.1.0-alpha.1.zip"
-          >Windows alpha ZIP ↓</a
+          href="https://github.com/anilkumardlal-droid/LaunchSieve/releases/download/v1.1.0-alpha.2/LaunchSieve-1.1.0-alpha.2-x64-Setup.exe"
+          >Download x64 Setup.exe ↓</a
         >
         <a
-          href="https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.1.0-alpha.1"
-          >All alpha downloads ↗</a
+          href="https://github.com/anilkumardlal-droid/LaunchSieve/releases/download/v1.1.0-alpha.2/SHA256SUMS.txt"
+          >SHA-256</a
         >
         ·
         <a
-          href="https://github.com/anilkumardlal-droid/LaunchSieve/tree/workbench-1.1#dashboard-alpha"
-          >Alpha guide ↗</a
+          href="https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.1.0-alpha.2"
+          >Release notes and source ↗</a
         >
+        <p>
+          To uninstall, choose Exit LaunchSieve and remove LaunchSieve Preview
+          in Windows Settings → Apps. Saved reports remain in your profile under
+          .launchsieve/runs.
+        </p>
       </section>
       <section id="docs">
         <small>03 / DOCUMENTATION</small>
@@ -337,6 +348,10 @@ npx launchsieve scan https://your-domain.example/ --authorized --pdf</pre>
       </section>
       <section id="changes">
         <h2>Changelog</h2>
+        <p>
+          1.1.0-alpha.2 adds Windows setup, interactive visual evidence and
+          comparison filters. Alpha 1 introduced the multi-page local dashboard.
+        </p>
         <p>
           v1.0.0 introduced the local CLI, deployment comparisons, offline
           report viewer and GitHub Actions workflow.
