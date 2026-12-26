@@ -22,6 +22,14 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: node node_modules/playwright-core/cli.js install --with-deps chromium --only-shell
+        if: runner.os == 'Linux'
+      - run: npm run browser
+        if: runner.os != 'Linux'
+      - name: Test dashboard on the project homepage
+        if: runner.os == 'Linux'
+        run: npm run build && node --test tests/live.test.mjs
+        env:
+          LAUNCHSIEVE_LIVE: 'yes'
       - run: npm test
       - name: Install package into a clean application
         shell: bash
@@ -47,6 +55,21 @@ jobs:
           New-Item -ItemType Directory -Path portable
           Copy-Item -Recurse build,node_modules,package.json,LICENSE,NOTICE.md,README.md,SECURITY.md,LaunchSieve.cmd portable
           node portable/build/cli.js
+          if ($LASTEXITCODE) {exit 1}
+          $log = Join-Path $env:RUNNER_TEMP launcher.log
+          $app = Start-Process cmd.exe -ArgumentList '/c portable\LaunchSieve.cmd' -RedirectStandardOutput $log -PassThru
+          try {
+            for ($i=0; $i -lt 45; $i++) {
+              Start-Sleep 1
+              $line = Get-Content $log | Where-Object { $_ -match '^http://127[.]0[.]0[.]1:[0-9]+/' } | Select-Object -First 1
+              if ($line) { break }
+            }
+            if (!$line) {throw 'Launcher failed to start'}
+            $page = Invoke-WebRequest -Uri ($line.Split('#')[0]) -UseBasicParsing
+            if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'Local workspace') {throw 'Dashboard missing'}
+          } finally {
+            taskkill.exe /PID $app.Id /T /F
+          }
       - uses: actions/upload-artifact@v7.0.2
         if: runner.os == 'Windows'
         with:
