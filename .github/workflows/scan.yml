@@ -15,10 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
       - run: npm ci --ignore-scripts && npm run build && npx --no-install playwright-core install --with-deps chromium --only-shell
@@ -30,7 +30,7 @@ jobs:
           set -eu
           node build/cli.js scan "$BEFORE" --authorized --out before --fail-on never
           node build/cli.js scan "$AFTER" --authorized --phase post --baseline before/*/report.json --out after --pdf
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: authorized-reports

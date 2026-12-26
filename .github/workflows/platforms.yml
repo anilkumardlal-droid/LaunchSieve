@@ -1,0 +1,55 @@
+name: Desktop installation and live page verification
+on:
+  push:
+    branches: [workbench-1.1]
+    paths: ['.github/workflows/platforms.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium --only-shell
+      - run: npm test
+      - name: Install package into a clean application
+        shell: bash
+        run: |
+          set -eu
+          file=$(npm pack --silent)
+          mkdir fresh
+          cd fresh
+          npm init -y
+          npm install --ignore-scripts "../$file"
+          node node_modules/launchsieve/build/cli.js
+      - name: Check the public LaunchSieve homepage
+        if: runner.os == 'Linux'
+        run: |
+          node fresh/node_modules/launchsieve/build/cli.js scan https://launchsieve.pages.dev/ --authorized --pdf --out artifacts/live
+          node -e "const fs=require('fs'),dir='artifacts/live/',r=JSON.parse(fs.readFileSync(dir+fs.readdirSync(dir)[0]+'/report.json'));console.log(r.issues.map(i=>i.title));if(r.status!==200||!r.expires||r.views.length!==2)process.exit(1)"
+      - name: Prepare Windows launcher bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm prune --omit=dev --ignore-scripts
+          if ($LASTEXITCODE) {exit 1}
+          New-Item -ItemType Directory -Path portable
+          Copy-Item -Recurse build,node_modules,package.json,LICENSE,NOTICE.md,README.md,SECURITY.md,LaunchSieve.cmd portable
+          node portable/build/cli.js
+      - uses: actions/upload-artifact@v7.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: LaunchSieve-Windows-alpha-requires-Node24
+          path: portable/
+          retention-days: 7
