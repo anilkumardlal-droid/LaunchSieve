@@ -1,0 +1,171 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { dashboard } from "../build/dashboard.js";
+import { launch, scan } from "../build/engine.js";
+import { validate } from "../build/net.js";
+import { changes, reportHTML } from "../build/site.js";
+test("sensitive routes, incomplete coverage and report escaping", () => {
+  for (const path of ["/sign-out", "/re%73et", "/checkout", "/x?token=1"])
+    assert.throws(() => validate("https://example.org" + path));
+  const i = {
+    title: "Missing title",
+    level: "Warning",
+    group: "SEO",
+    device: "Site",
+  };
+  assert.equal(
+    changes({ status: 200, issues: [] }, { issues: [i] })[0].change,
+    "Resolved",
+  );
+  assert.equal(
+    changes({ status: 404, issues: [] }, { issues: [i] })[0].change,
+    "Unverified",
+  );
+  assert.ok(
+    !reportHTML({ pages: [], target: "<script>alert(1)</script>" }).includes(
+      "<script>",
+    ),
+  );
+});
+test(
+  "dashboard lifecycle, crawl, exports, comparison and isolated workflow",
+  { timeout: 160000 },
+  async (t) => {
+    let origin,
+      after = false,
+      writes = 0;
+    const site = createServer((q, r) => {
+      if (q.method === "POST" || q.url === "/write") writes++;
+      if (q.url === "/robots.txt") return r.end("User-agent: *\nAllow: /");
+      if (q.url === "/sitemap.xml")
+        return r.end(
+          "<urlset><url><loc>" + origin + "/map</loc></url></urlset>",
+        );
+      if (q.url === "/broken.png") {
+        r.statusCode = 404;
+        return r.end();
+      }
+      r.setHeader("content-type", "text/html");
+      r.end(
+        '<!doctype html><html lang="en"><title>Shop ' +
+          after +
+          '</title><meta name="viewport" content="width=device-width"><body style="background:' +
+          (after ? "#ccc" : "white") +
+          '"><main><h1>Check</h1><a href="/link">Next</a>' +
+          (after ? '<img src="/broken.png">' : "") +
+          '<form action="/write" method="post"><input id="mail" type="email" required><button id="go" type="button" onclick="document.getElementById(\'ok\').hidden=false;fetch(\'/write\')">Save</button><p hidden id="ok">Ready</p></form></main></body></html>',
+      );
+    });
+    await new Promise((r) => site.listen(0, "127.0.0.1", r));
+    origin = "http://127.0.0.1:" + site.address().port;
+    const dir = await mkdtemp(join(tmpdir(), "launch-"));
+    const { url, server } = await dashboard(dir, origin, false);
+    t.after(async () => {
+      server.close();
+      site.close();
+      await rm(dir, { recursive: true, force: true });
+    });
+    const base = new URL(url).origin;
+    for (const [originValue, key] of [
+      [base, "bad"],
+      ["https://example.invalid", url.split("#")[1]],
+    ])
+      assert.equal(
+        (
+          await fetch(base + "/start", {
+            method: "POST",
+            headers: {
+              Origin: originValue,
+              "Content-Type": "application/json",
+              "X-Session": key,
+            },
+            body: "{}",
+          })
+        ).status,
+        403,
+      );
+    const b = await (
+      await import("playwright-core")
+    ).chromium.launch({ executablePath: process.env.CHROME_PATH });
+    t.after(() => b.close());
+    const p = await b.newPage();
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.setDefaultTimeout(40000);
+    await p.goto(url);
+    const click = (s) => p.locator(s).first().click();
+    await p.locator(".empty").waitFor();
+    for (const width of [320, 390, 768, 1440]) {
+      await p.setViewportSize({ width, height: 850 });
+      assert.ok(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await click("#mode");
+    await click('[data-go="Settings"]');
+    await p.fill("[name=limit]", "3");
+    await click("#settings button");
+    await click('[data-go="New scan"]');
+    await p.fill("[name=url]", origin);
+    await p.check("[name=authorized]");
+    await click("#scan button");
+    await p.locator("#live section").waitFor();
+    await p.locator("#filter").waitFor();
+    assert.match(await p.innerText("main"), /3 attempted/);
+    for (const format of ["pdf", "html", "json"]) {
+      const event = p.waitForEvent("download");
+      await click('[data-file$=":' + format + '"]');
+      const bytes = await readFile(await (await event).path());
+      if (format === "pdf")
+        assert.equal(bytes.subarray(0, 4).toString(), "%PDF");
+      if (format === "html")
+        assert.match(bytes.toString(), /LaunchSieve report/);
+      if (format === "json")
+        assert.deepEqual(
+          JSON.parse(bytes)
+            .pages.map((x) => x.path)
+            .sort(),
+          ["/", "/link", "/map"],
+        );
+    }
+    after = true;
+    await click("[data-compare]");
+    await p.fill("[name=limit]", "1");
+    await p.check("[name=authorized]");
+    await click("#scan button");
+    await p.getByText("Deployment changes").waitFor();
+    assert.match(await p.innerText("main"), /Image failed/);
+    assert.match(await p.innerText("main"), /pixels changed/);
+    await click("[data-again]");
+    await p.check("[name=authorized]");
+    await click("#scan button");
+    await click("[data-control=stop]");
+    await p.getByText(/Stopped ·/).waitFor();
+    await click("[data-again]");
+    await p.check("[name=authorized]");
+    await click("#scan button");
+    await click("[data-control=cancel]");
+    await p.getByText(/Cancelled/).waitFor();
+    await click("[data-go=History]");
+    assert.equal(await p.locator("article").count(), 3);
+    const report = await scan(origin, {
+      authorized: true,
+      local: true,
+      forms: true,
+      workflow: ["email mail", "click go", "visible ok"],
+    });
+    assert.equal(
+      report.issues.filter((i) => i.group === "Workflow" && i.level === "Info")
+        .length,
+      6,
+    );
+    assert.equal(writes, 0);
+    assert.deepEqual(errors, []);
+  },
+);
