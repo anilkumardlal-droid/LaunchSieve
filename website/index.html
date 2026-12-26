@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LaunchSieve — Local deployment QA for websites</title>
+    <meta
+      name="description"
+      content="Review changes in layout, links, SEO and accessibility before and after a website deployment. Open-source testing with local reports."
+    />
+    <link rel="canonical" href="https://launchsieve.pages.dev/" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: auto;
+        background: #f5f7f6;
+        color: #122534;
+        font:
+          17px/1.6 system-ui,
+          sans-serif;
+      }
+      main,
+      nav,
+      footer {
+        width: min(1120px, 90%);
+        margin: auto;
+      }
+      nav,
+      nav div,
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      nav,
+      footer {
+        padding: 24px 0;
+      }
+      a {
+        color: #006759;
+        text-underline-offset: 4px;
+      }
+      nav a {
+        text-decoration: none;
+        font-size: 15px;
+        font-weight: 560;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      b {
+        font-size: 22px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        letter-spacing: -1px;
+      }
+      header {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        align-items: center;
+        padding: 7vw 0;
+        gap: 4vw;
+      }
+      h1,
+      h2,
+      h3 {
+        letter-spacing: -0.045em;
+        line-height: 1.09;
+        margin: 14px 0;
+      }
+      h1 {
+        font-size: clamp(42px, 6vw, 82px);
+      }
+      h2 {
+        font-size: clamp(30px, 4vw, 48px);
+      }
+      h3 {
+        font-size: 24px;
+      }
+      p,
+      li {
+        color: #425566;
+        max-width: 70ch;
+      }
+      small {
+        font:
+          600 13px ui-monospace,
+          monospace;
+        color: #007261;
+        letter-spacing: 0.08em;
+      }
+      .btn {
+        display: inline-block;
+        background: #076b58;
+        color: white;
+        border-radius: 10px;
+        padding: 13px 21px;
+        margin: 8px 14px 8px 0;
+        text-decoration: none;
+      }
+      .art {
+        width: 100%;
+        border-radius: 26px;
+      }
+      section {
+        padding: 44px 0;
+        border-top: 1px solid #cad4d6;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        margin-top: 30px;
+      }
+      article {
+        background: white;
+        padding: 26px;
+        border-radius: 17px;
+        border: 1px solid #dfe7e8;
+      }
+      code {
+        overflow-wrap: anywhere;
+      }
+      pre {
+        background: #112335;
+        color: #e2fff8;
+        padding: 20px;
+        border-radius: 12px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 15px;
+      }
+      footer {
+        border-top: 1px solid #cad4d6;
+      }
+      @media (max-width: 760px) {
+        header,
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .art {
+          max-height: 300px;
+        }
+        nav div {
+          gap: 14px;
+        }
+        nav {
+          gap: 10px;
+        }
+        section {
+          padding: 30px 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <b
+        ><svg
+          width="32"
+          height="32"
+          viewBox="0 0 32 32"
+          fill="none"
+          stroke="#007261"
+          stroke-width="2"
+        >
+          <path d="M3 8 16 2l13 6-13 6zM3 15l13 6 13-6M3 22l13 6 13-6" /></svg
+        >LaunchSieve</b
+      >
+      <div>
+        <a href="#features">Features</a><a href="#download">Download</a
+        ><a href="#docs">Docs</a
+        ><a href="https://github.com/anilkumardlal-droid/LaunchSieve"
+          >GitHub ↗</a
+        >
+      </div>
+    </nav>
+    <main>
+      <header>
+        <div>
+          <small>OPEN SOURCE / LOCAL QA</small>
+          <h1>See what changed before you ship.</h1>
+          <p>
+            Compare a staging page with production. Check desktop and mobile
+            layouts, broken links and browser errors. Keep the evidence on your
+            machine.
+          </p>
+          <a class="btn" href="#download">Get LaunchSieve ↓</a
+          ><a href="#docs">Getting started</a>
+        </div>
+        <svg
+          class="art"
+          viewBox="0 0 440 420"
+          role="img"
+          aria-label="Illustration of two overlaid browser layouts and a highlighted difference"
+        >
+          <defs>
+            <pattern
+              id="dots"
+              width="18"
+              height="18"
+              patternUnits="userSpaceOnUse"
+            >
+              <circle cx="4" cy="4" r="1" fill="#384e60" />
+            </pattern>
+            <g id="frame" stroke-width="2">
+              <rect width="262" height="208" rx="14" />
+              <path d="M0 34H262M20 17h6m6 0h6m6 0h6M24 64h111M24 78h77" />
+              <rect x="24" y="104" width="100" height="80" rx="6" />
+              <rect x="138" y="104" width="100" height="80" rx="6" />
+            </g>
+          </defs>
+          <rect width="440" height="420" fill="#112335" />
+          <rect width="440" height="420" fill="url(#dots)" />
+          <use href="#frame" x="42" y="55" stroke="#758ba5" fill="#22384e" />
+          <use href="#frame" x="128" y="150" stroke="#67e0bd" fill="#0d383b" />
+          <path d="M260 115v257" stroke="#f9d594" stroke-dasharray="5 5" />
+          <rect x="266" y="254" width="100" height="80" rx="6" fill="#f9d594" />
+          <path d="M296 294h40m-20-20v40" stroke="#112335" stroke-width="4" />
+        </svg>
+      </header>
+      <section id="features">
+        <small>01 / CAPABILITIES</small>
+        <h2>Check the release from three angles.</h2>
+        <div class="grid">
+          <article>
+            <h3>Rendering</h3>
+            <p>
+              Capture two Chromium viewports and highlight pixel changes against
+              a trusted baseline.
+            </p>
+          </article>
+          <article>
+            <h3>Page health</h3>
+            <p>
+              Review HTTP responses, redirect chains, metadata, browser errors
+              and automated accessibility findings.
+            </p>
+          </article>
+          <article>
+            <h3>Evidence</h3>
+            <p>
+              Save standalone HTML, JSON and optional PDF reports. Review
+              findings before making a release decision.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section id="download">
+        <small>02 / DOWNLOAD</small>
+        <h2>Choose your version.</h2>
+        <p>
+          Stable v1.0.0 is a single-page CLI with an offline report viewer. It
+          requires Node.js and Chromium. The multi-page dashboard is under
+          development. There is no hosted scanner or signed Windows installer in
+          this release.
+        </p>
+        <a
+          class="btn"
+          href="https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.0.0"
+          >Download v1.0.0 ↗</a
+        ><a href="#changes">Changelog</a>
+      </section>
+      <section id="docs">
+        <small>03 / DOCUMENTATION</small>
+        <h2>Getting started</h2>
+        <p>
+          Install Node.js 24 on Windows, macOS or Linux. Download the release
+          .tgz into an empty folder. Open a terminal in that folder and run the
+          commands below. Replace the example URL with a read-only page you are
+          authorized to test.
+        </p>
+        <pre>
+npm init -y
+npm install ./launchsieve-1.0.0.tgz
+npx playwright-core install chromium --only-shell
+npx launchsieve scan https://your-domain.example/ --authorized --pdf</pre>
+        <p>
+          Open the printed HTML path. Save report.json as a baseline. Add
+          <code>--phase post --baseline path/to/report.json</code> to your next
+          scan. A finding may return exit code 1 even when the report was
+          generated successfully.
+        </p>
+        <a href="https://github.com/anilkumardlal-droid/LaunchSieve#readme"
+          >Read the installation guide ↗</a
+        >
+      </section>
+      <section id="security">
+        <h2>Security</h2>
+        <p>
+          Only test trusted sites you own or have permission to inspect. Use an
+          isolated environment. Dynamic and external resources may be blocked.
+          Automated checks cannot certify security or accessibility. Keep
+          credentials and sensitive data out of reports.
+        </p>
+        <a
+          href="https://github.com/anilkumardlal-droid/LaunchSieve/blob/main/SECURITY.md"
+          >Security policy ↗</a
+        >
+      </section>
+      <section id="privacy">
+        <h2>Privacy</h2>
+        <p>
+          This static site uses no analytics or scan submission form. Cloudflare
+          serves the pages and may process network metadata. GitHub handles
+          downloads. The local scanner contacts target sites and stores results
+          locally. Screenshots may contain private text. Use
+          <code>--no-images</code> when appropriate.
+        </p>
+      </section>
+      <section id="changes">
+        <h2>Changelog</h2>
+        <p>
+          v1.0.0 introduced the local CLI, deployment comparisons, offline
+          report viewer and GitHub Actions workflow.
+        </p>
+        <a href="https://github.com/anilkumardlal-droid/LaunchSieve/releases"
+          >All releases ↗</a
+        >
+      </section>
+      <section id="about">
+        <h2>About LaunchSieve</h2>
+        <p>
+          LaunchSieve is an independent MIT-licensed project for website owners,
+          developers and agencies who want to review deployments without sending
+          their reports to a hosted testing service.
+        </p>
+      </section>
+    </main>
+    <footer>
+      <a href="#about">About</a><a href="#security">Security</a
+      ><a href="#privacy">Privacy</a><a href="#changes">Changelog</a>
+    </footer>
+  </body>
+</html>
