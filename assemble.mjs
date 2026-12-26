@@ -16,3 +16,4 @@ for (const [k, f] of [
     .replace(new RegExp(">\\s*" + k + "_TEXT;?\\s*<"), () => ">" + t + "<");
 }
 writeFileSync("build/index.html", shell);
+for (const f of ["desk.html", "desk.js"]) writeFileSync("build/" + f, read(f));

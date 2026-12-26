@@ -1,6 +1,6 @@
 {
   "name": "launchsieve",
-  "version": "1.0.0",
+  "version": "1.1.0-alpha.1",
   "description": "Owner-operated, same-origin deployment checks with portable visual reports",
   "main": "build/engine.js",
   "directories": {
