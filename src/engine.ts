@@ -1,7 +1,7 @@
 import { chromium } from "playwright-core";
 import { createHash } from "node:crypto";
 import axe from "axe-core";
-import { transport, validate } from "./net.js";
+import { transport, validate, eligible } from "./net.js";
 import { diff, safePath } from "./compare.js";
 import { checkForms } from "./forms.js";
 import { extras } from "./extras.js";
@@ -55,6 +55,9 @@ export async function scan(
   target: string,
   opt: {
     authorized: boolean;
+    discover?: (href: string) => void;
+    progress?: (step: string) => void;
+    workflow?: string[];
     forms?: boolean;
     local?: boolean;
     baseline?: Report;
@@ -63,13 +66,24 @@ export async function scan(
   },
 ) {
   if (opt.authorized !== true) throw Error("Owner authorization required");
-  if (opt.forms && !opt.local)
+  if (
+    opt.workflow &&
+    (!Array.isArray(opt.workflow) ||
+      opt.workflow.length > 15 ||
+      opt.workflow.some(
+        (s) =>
+          !/^(click|visible|email|text|password) [a-zA-Z][\w-]{0,63}$/.test(s),
+      ))
+  )
+    throw Error("Invalid workflow");
+  if ((opt.forms || opt.workflow) && !opt.local)
     throw Error("Form checks require a local test environment");
   const url = validate(target, !!opt.local),
     net = await transport(url, !!opt.local),
     base = opt.baseline;
   if (base && (base.schema !== 1 || base.views?.length !== 2))
     throw Error("Invalid baseline");
+  opt.progress?.("Checking response");
   const first = await net.follow(url);
   const report: Report = {
     schema: 1,
@@ -120,6 +134,7 @@ export async function scan(
       ["Desktop", 1440, 900],
       ["Mobile", 390, 844],
     ] as const) {
+      opt.progress?.(device + " browser");
       const context = await browser.newContext({
         viewport: { width, height },
         isMobile: device === "Mobile",
@@ -132,6 +147,7 @@ export async function scan(
       });
       const page = await context.newPage();
       page.setDefaultTimeout(12000);
+      let sealed = false;
       let js = 0,
         consoleErrors = 0,
         failed = 0,
@@ -150,6 +166,7 @@ export async function scan(
         try {
           const nav = req.isNavigationRequest();
           if (
+            sealed ||
             u.origin !== url.origin ||
             req.method() !== "GET" ||
             (nav && (main || u.href !== first.url.href)) ||
@@ -159,7 +176,7 @@ export async function scan(
             return await route.abort();
           }
           if (nav) main = true;
-          const r = nav ? first : await net.get(u);
+          const r = nav ? first : await net.follow(u);
           if (r.code >= 400) failed++;
           const headers: Record<string, string> = {};
           for (const k of [
@@ -208,6 +225,16 @@ export async function scan(
           ),
           ms: Math.round(nav.loadEventEnd - nav.startTime),
           links: Array.from(document.links, (a) => a.href).slice(0, 500),
+          missing: Array.from(document.images)
+            .filter(
+              (i) =>
+                i.complete &&
+                !i.naturalWidth &&
+                i.currentSrc &&
+                new URL(i.currentSrc).origin === location.origin,
+            )
+            .slice(0, 15)
+            .map((i) => new URL(i.currentSrc).pathname),
           forms: document.forms.length,
           scripts: Array.from(document.scripts, (s) => s.src)
             .filter(Boolean)
@@ -225,6 +252,22 @@ export async function scan(
             ),
         };
       });
+      for (const path of state.missing)
+        add(
+          "Error",
+          "Images",
+          "Image failed · " + safePath(path),
+          "Check the image response, MIME type and deployed filename.",
+          device,
+        );
+      if (state.ms > 3000)
+        add(
+          "Warning",
+          "Performance",
+          "Load exceeded 3 s",
+          "Repeat without interception and inspect blocking assets.",
+          device,
+        );
       if (js)
         add(
           "Error",
@@ -355,12 +398,21 @@ export async function scan(
               );
         report.forms = state.forms;
         if (opt.forms) await checkForms(page, add);
-        await extras({ first, net, state, report, add });
+        opt.progress?.("Metadata and links");
+        await extras({
+          discover: opt.discover,
+          first,
+          net,
+          state,
+          report,
+          add,
+        });
         const paths = new Set<string>();
         for (const href of state.links) {
           try {
             const u = new URL(href);
             if (
+              eligible(u) &&
               u.origin === url.origin &&
               u.protocol === url.protocol &&
               !u.search &&
@@ -383,7 +435,13 @@ export async function scan(
           );
         for (const path of [...paths].slice(0, 20)) {
           try {
-            const res = await net.follow(new URL(path, url), "HEAD");
+            const link = new URL(path, url);
+            const res = await net.follow(link, "HEAD");
+            if (
+              res.code < 400 &&
+              /text\/html/i.test(res.headers["content-type"] || "")
+            )
+              opt.discover?.(link.href);
             report.links.push({
               path: safePath(path),
               status: res.code,
@@ -435,6 +493,46 @@ export async function scan(
           "Check CSP and run axe manually.",
           device,
         );
+      }
+      if (opt.workflow) {
+        sealed = true;
+        for (const [i, line] of opt.workflow.entries()) {
+          const [action, id] = line.split(" ");
+          const loc = page.locator("#" + id);
+          try {
+            if (action === "click") await loc.click({ timeout: 1500 });
+            else if (
+              action === "email" ||
+              action === "text" ||
+              action === "password"
+            )
+              await loc.fill(
+                action === "email"
+                  ? "qa@example.invalid"
+                  : action === "password"
+                    ? "Synthetic!42"
+                    : "QA sample",
+                { timeout: 1500 },
+              );
+            else await loc.waitFor({ state: "visible", timeout: 1500 });
+            add(
+              "Info",
+              "Workflow",
+              "Step " + (i + 1) + " passed",
+              "Local DOM only. Network blocked.",
+              device,
+            );
+          } catch {
+            add(
+              "Error",
+              "Workflow",
+              "Step " + (i + 1) + " failed",
+              "Verify the control ID, visibility and preceding steps.",
+              device,
+            );
+            break;
+          }
+        }
       }
       await context.close();
     }

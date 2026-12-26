@@ -5,12 +5,14 @@ import type { Report, Finding } from "./engine.js";
 type Client = Awaited<ReturnType<typeof transport>>;
 export async function extras({
   net,
+  discover,
   first,
   state,
   report,
   add,
 }: {
   net: Client;
+  discover?: (href: string) => void;
   first: Awaited<ReturnType<Client["follow"]>>;
   state: { canonical: string; scripts: string[]; insecure: boolean };
   report: Report;
@@ -119,6 +121,8 @@ export async function extras({
             .every((it) => typeof it.loc === "string" && valid(it.loc))
         )
           throw Error();
+        if (xml.urlset && discover)
+          for (const item of [items].flat().slice(0, 200)) discover(item.loc);
       }
     } catch {
       add(

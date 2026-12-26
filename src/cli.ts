@@ -4,7 +4,7 @@ import { readFile, mkdir, writeFile, readdir, stat } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { fileURLToPath } from "node:url";
+import { dashboard } from "./dashboard.js";
 
 export async function html(data: Report) {
   const shell = await readFile(new URL("index.html", import.meta.url), "utf8");
@@ -23,6 +23,7 @@ async function main() {
   } = parseArgs({
     allowPositionals: true,
     options: {
+      workflow: { type: "string" },
       forms: { type: "boolean" },
       authorized: { type: "boolean" },
       local: { type: "boolean" },
@@ -36,7 +37,7 @@ async function main() {
     },
   });
   if (command === "dashboard") {
-    console.log(fileURLToPath(new URL("index.html", import.meta.url)));
+    await dashboard(v.out);
     return;
   }
   const root = resolve(v.out || ".launchsieve");
@@ -76,6 +77,9 @@ async function main() {
     authorized: true,
     phase,
     local: v.local,
+    workflow: v.workflow
+      ? JSON.parse(await readFile(v.workflow, "utf8"))
+      : undefined,
     forms: v.forms,
     baseline,
     screenshots: !v["no-images"] && cfg.screenshots !== false,
@@ -90,7 +94,7 @@ async function main() {
     try {
       const p = await b.newPage();
       await p.goto(pathToFileURL(pagePath).href);
-      await p.locator("#target").waitFor({timeout:5000});
+      await p.locator("#target").waitFor({ timeout: 5000 });
       await p.evaluate(() =>
         document.querySelectorAll("details").forEach((d) => (d.open = true)),
       );

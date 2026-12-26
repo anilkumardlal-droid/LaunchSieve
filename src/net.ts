@@ -15,6 +15,8 @@ export function publicIP(address: string) {
 export function validate(value: string, local = false) {
   const url = new URL(value);
   if (
+    typeof value !== "string" ||
+    !eligible(url) ||
     value.length > 2048 ||
     url.username ||
     url.password ||
@@ -53,6 +55,7 @@ export async function transport(url: URL, local: boolean) {
   function request(u: URL, method = "GET"): Promise<Result> {
     if (
       u.origin !== url.origin ||
+      !eligible(u) ||
       u.username ||
       u.password ||
       !["GET", "HEAD"].includes(method) ||
@@ -105,6 +108,7 @@ export async function transport(url: URL, local: boolean) {
   }
   let queue = Promise.resolve();
   function get(u: URL, method = "GET") {
+    if (count >= 110 || total >= 24e6) throw Error("Budget exhausted");
     const work = queue.then(async () => {
       await sleep(Math.max(0, next - Date.now()));
       next = Date.now() + 150;
@@ -130,4 +134,23 @@ export async function transport(url: URL, local: boolean) {
     throw Error("Redirect limit or missing location");
   }
   return { get, follow };
+}
+
+export function eligible(u: URL) {
+  let path: string;
+  try {
+    path = decodeURIComponent(u.pathname);
+  } catch {
+    return false;
+  }
+  return (
+    !u.username &&
+    !u.password &&
+    !u.search &&
+    !u.hash &&
+    u.href.length <= 2048 &&
+    !/logout|sign[-_]?out|delete|unsubscribe|remove|confirm|activate|reset|purchase|checkout|payment|token|password|invite|revoke|destroy|callback|%|@/i.test(
+      path,
+    )
+  );
 }
