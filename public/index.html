@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src data:; script-src 'sha256-SCRIPT'; style-src 'sha256-STYLE'; base-uri 'none'; form-action 'none'"
+    />
+    <title>LaunchSieve · Deployment QA</title>
+    <style>
+      STYLE_TEXT
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <strong
+          ><svg
+            width="32"
+            height="32"
+            viewBox="0 0 32 32"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect width="32" height="32" rx="9" fill="#0c6656" />
+            <path d="m6 12 10-6 10 6-10 6z" fill="#bdfad4" />
+            <path
+              d="m6 17 10 6 10-6M9 23l7 4 7-4"
+              stroke="white"
+              stroke-width="2"
+            /></svg
+          >LaunchSieve</strong
+        ><span class="version">v1.0</span>
+        <div class="tools">
+          <button id="theme" aria-label="Switch theme"></button
+          ><button id="load">Open JSON</button
+          ><input type="file" multiple id="files" accept=".json" hidden />
+        </div>
+      </div>
+    </header>
+    <main>
+      <div id="message" role="status"></div>
+      <div id="app"></div>
+    </main>
+    <footer>
+      LaunchSieve · Local report viewer &nbsp; / &nbsp; Files stay on this
+      device
+    </footer>
+    <!--REPORT-->
+    <script>
+      SCRIPT_TEXT;
+    </script>
+  </body>
+</html>
