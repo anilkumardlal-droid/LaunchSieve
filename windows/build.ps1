@@ -13,7 +13,7 @@ $version = node -p process.version
 Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile "$payload/node-LICENSE.txt"
 # Use an open Chromium snapshot rather than redistributing branded Chrome.
 $bucket = "https://storage.googleapis.com/chromium-browser-snapshots/Win_x64"
-$revision = (Invoke-RestMethod "$bucket/LAST_CHANGE").ToString().Trim()
+$revision = '1782551'
 if($revision -notmatch '^\d+$'){ throw 'Expected numeric Chromium revision' }
 $source = "$bucket/$revision/chrome-win.zip"
 Write-Host "Chromium snapshot $source"
@@ -21,14 +21,13 @@ $archive = Join-Path $win chromium.zip
 curl.exe -fsSL --retry 3 $source -o $archive
 if ($LASTEXITCODE) { throw 'Browser fetch failed' }
 $hash = (Get-FileHash $archive).Hash
+if($hash -ne 'B31674F9E0C7664BC62C72AA05DD9760983A312A69E4B4C8F1742360172F8B1D'){throw 'Unexpected Chromium archive'}
 "Chromium $source SHA256 $hash" | Set-Content "$payload/Browser-source.txt"
 Write-Host "Snapshot SHA256 $hash"
 tar.exe -xf $archive -C $win
 if($LASTEXITCODE){ throw 'Chromium extraction failed' }
 Move-Item "$win/chrome-win" "$payload/browser"
 $env:CHROME_PATH = "$payload/browser/chrome.exe"
-node windows/credits.mjs
-if($LASTEXITCODE){ throw 'Browser self-test or credits failed' }
 $compiler = Join-Path $win is.exe
 $tool = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
 curl.exe -fsSL --retry 2 $tool -o $compiler
@@ -36,8 +35,11 @@ if ($LASTEXITCODE) {throw 'Compiler download failed'}
 if ((Get-AuthenticodeSignature $compiler).Status -ne 'Valid') {throw 'Compiler signature rejected'}
 $setup = Start-Process $compiler -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=C:\LSCompiler' -PassThru -Wait
 if ($setup.ExitCode) {throw 'Compiler setup failed'}
-& C:\LSCompiler\ISCC.exe /Qp "$win/LaunchSieve.iss"
+node windows/credits.mjs
+if($LASTEXITCODE){throw "Browser credit check failed"}
+& C:\LSCompiler\ISCC.exe /Q "$win/LaunchSieve.iss"
 if ($LASTEXITCODE) {throw 'Compilation failed'}
+
 $exe = Get-Item "$win/out/*-Setup.exe"
 $bytes = [IO.File]::ReadAllBytes($exe.FullName)
 if ([BitConverter]::ToUInt16($bytes,([BitConverter]::ToInt32($bytes,60)+4)) -ne 0x8664) {throw 'Installer is not AMD64'}
