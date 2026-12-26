@@ -11,22 +11,24 @@ $node = (Get-Command node.exe).Source
 Copy-Item $node $payload
 $version = node -p process.version
 Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile "$payload/node-LICENSE.txt"
-# Use an open Chromium snapshot rather than redistributing branded Chrome.
-$bucket = "https://storage.googleapis.com/chromium-browser-snapshots/Win_x64"
-$revision = '1782551'
-if($revision -notmatch '^\d+$'){ throw 'Expected numeric Chromium revision' }
-$source = "$bucket/$revision/chrome-win.zip"
+# Pinned contributor build and upstream SHA256 from
+# https://ungoogled-software.github.io/ungoogled-chromium-binaries/releases/windows/64bit/159.0.8154.112-1
+$source = "https://github.com/ungoogled-software/ungoogled-chromium-windows/releases/download/159.0.8154.112-1.1/ungoogled-chromium_159.0.8154.112-1.1_windows_x64.zip"
 Write-Host "Chromium snapshot $source"
 $archive = Join-Path $win chromium.zip
 curl.exe -fsSL --retry 3 $source -o $archive
 if ($LASTEXITCODE) { throw 'Browser fetch failed' }
 $hash = (Get-FileHash $archive).Hash
-if($hash -ne 'B31674F9E0C7664BC62C72AA05DD9760983A312A69E4B4C8F1742360172F8B1D'){throw 'Unexpected Chromium archive'}
+if($hash -ne '0605aabc71e05a580023bc660d07ba2bbc704c2605f641d955e35d01d27d311f'){throw 'Unexpected Chromium archive'}
 "Chromium $source SHA256 $hash" | Set-Content "$payload/Browser-source.txt"
 Write-Host "Snapshot SHA256 $hash"
-tar.exe -xf $archive -C $win
+New-Item -ItemType Directory -Path "$win/chrome-win" | Out-Null
+tar.exe -xf $archive -C "$win/chrome-win"
 if($LASTEXITCODE){ throw 'Chromium extraction failed' }
-Move-Item "$win/chrome-win" "$payload/browser"
+$chrome=Get-ChildItem "$win/chrome-win" -Filter chrome.exe -File -Recurse | Select-Object -First 1
+if(!$chrome){throw 'Missing Chrome executable'}
+Move-Item $chrome.Directory.FullName "$payload/browser"
+Invoke-WebRequest "https://raw.githubusercontent.com/ungoogled-software/ungoogled-chromium/master/LICENSE" -OutFile "$payload/Ungoogled-LICENSE.txt"
 $env:CHROME_PATH = "$payload/browser/chrome.exe"
 $compiler = Join-Path $win is.exe
 $tool = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
