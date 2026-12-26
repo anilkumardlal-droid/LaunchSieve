@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>LaunchSieve · Local workspace</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      --bg: #f5f7fa;
+      --panel: white;
+      --ink: #162335;
+      --sub: #546379;
+      --line: #dfe5ed;
+      --accent: #006754;
+      --tint: #e0f6ee;
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        15px/1.55 system-ui,
+        sans-serif;
+    }
+    body.dark {
+      --bg: #0e1622;
+      --panel: #162334;
+      --ink: #e7eef8;
+      --sub: #a6b8ce;
+      --line: #324357;
+      --accent: #69e3bf;
+      --tint: #123c38;
+      color-scheme: dark;
+    }
+    aside {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: 238px;
+      background: #101e2f;
+      color: white;
+      padding: 30px 16px;
+      overflow: auto;
+    }
+    strong {
+      font-size: 21px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      letter-spacing: -0.7px;
+      margin: 0 10px 36px;
+    }
+    svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      flex: none;
+    }
+    strong svg {
+      width: 32px;
+      height: 32px;
+      color: #74e6c3;
+    }
+    nav {
+      display: grid;
+      gap: 5px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 10px 14px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 550;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      justify-content: center;
+    }
+    button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 3px solid #3888f5;
+    }
+    nav button {
+      justify-content: start;
+      background: none;
+      border: none;
+      color: #bdcbdb;
+      gap: 13px;
+    }
+    nav button:hover,
+    nav .active {
+      background: #243d4c;
+      color: #84f3ce;
+    }
+    .primary,
+    .primary:hover {
+      background: #08755f;
+      color: white;
+      border-color: transparent;
+    }
+    .primary:hover {
+      background: #075747;
+    }
+    main {
+      margin-left: 238px;
+      padding: 0 5% 70px;
+      max-width: 1440px;
+    }
+    header,
+    .row,
+    .actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .row,
+    header {
+      justify-content: space-between;
+    }
+    header {
+      padding: 20px 0;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 35px;
+    }
+    small,
+    label,
+    p {
+      color: var(--sub);
+    }
+    small {
+      font-size: 13px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0 0 12px;
+    }
+    h1 {
+      font-size: clamp(26px, 4vw, 36px);
+      letter-spacing: -1px;
+    }
+    h2 {
+      font-size: 20px;
+      letter-spacing: -0.45px;
+    }
+    h3 {
+      font-size: 16px;
+    }
+    section,
+    article,
+    form {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 24px;
+      margin: 16px 0;
+      overflow-wrap: anywhere;
+    }
+    form {
+      max-width: 800px;
+    }
+    label {
+      display: block;
+      margin-bottom: 18px;
+      font-weight: 550;
+    }
+    input:not([type="checkbox"]),
+    select {
+      width: 100%;
+      margin-top: 6px;
+      color: var(--ink);
+    }
+    input[type="checkbox"] {
+      accent-color: #08755f;
+      width: 17px;
+      height: 17px;
+      vertical-align: middle;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .metrics section {
+      margin: 0;
+    }
+    .metrics b {
+      display: block;
+      font-size: 32px;
+      letter-spacing: -1px;
+    }
+    em {
+      display: inline-flex;
+      padding: 4px 10px;
+      font: 600 13px system-ui;
+      border-radius: 8px;
+      color: var(--accent);
+      background: var(--tint);
+    }
+    .Critical,
+    .High,
+    .danger {
+      color: #ae2334;
+      background: #ffe7e8;
+    }
+    .Medium {
+      color: #8c4a09;
+      background: #ffefcb;
+    }
+    .Low {
+      color: #2350a2;
+      background: #e5edff;
+    }
+    .item {
+      padding: 18px 0;
+      border-top: 1px solid var(--line);
+    }
+    .item b {
+      display: block;
+      margin: 8px 0;
+    }
+    progress {
+      accent-color: var(--accent);
+      width: 100%;
+    }
+    #live:empty,
+    #error:empty,
+    [hidden] {
+      display: none;
+    }
+    #error {
+      padding: 12px;
+      border-radius: 10px;
+    }
+    .empty {
+      padding: 42px 24px;
+      text-align: center;
+    }
+    .empty svg {
+      color: var(--accent);
+      width: 48px;
+      height: 48px;
+    }
+    .mono {
+      font:
+        13px ui-monospace,
+        monospace;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    details {
+      margin-top: 14px;
+    }
+    a {
+      color: var(--accent);
+    }
+    @media (max-width: 850px) {
+      aside {
+        position: static;
+        width: 100%;
+        padding: 16px;
+      }
+      strong {
+        margin: 0 0 12px;
+      }
+      nav {
+        display: flex;
+        overflow: auto;
+      }
+      nav button {
+        white-space: nowrap;
+        flex: none;
+      }
+      main {
+        margin: 0;
+        padding: 0 4% 36px;
+      }
+      section,
+      article,
+      form {
+        padding: 16px;
+      }
+      header {
+        margin-bottom: 18px;
+      }
+      .metrics {
+        gap: 6px;
+      }
+      .metrics section {
+        padding: 10px;
+      }
+      .metrics b {
+        font-size: 23px;
+      }
+      .actions {
+        gap: 6px;
+      }
+      button {
+        padding: 9px 10px;
+      }
+      header small {
+        display: none;
+      }
+    }
+  </style>
+  <aside>
+    <strong
+      ><svg viewBox="0 0 32 32">
+        <path d="M3 8 16 2l13 6-13 6zM3 15l13 6 13-6M3 22l13 6 13-6" /></svg
+      >LaunchSieve</strong
+    >
+    <nav aria-label="Workspace"></nav>
+  </aside>
+  <main>
+    <header>
+      <div><em>● Local workspace</em> <small>1.1 alpha</small></div>
+      <div class="actions">
+        <button id="mode" aria-label="Switch color theme"></button
+        ><button class="primary" data-go="New scan">＋ New scan</button>
+      </div>
+    </header>
+    <div id="error" class="danger" role="alert"></div>
+    <div id="live" aria-live="polite"></div>
+    <div id="screen">Loading history…</div>
+  </main>
+  <script src="/desk.js"></script>
+</html>
