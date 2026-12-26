@@ -1,0 +1,38 @@
+name: Compare authorized deployments
+on:
+  workflow_dispatch:
+    inputs:
+      consent:
+        description: I am authorized to test both configured origins
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: inputs.consent && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts && npm run build && npx --no-install playwright-core install --with-deps chromium --only-shell
+      - name: Compare read-only public pages
+        env:
+          BEFORE: ${{ vars.QA_BASELINE_URL }}
+          AFTER: ${{ vars.QA_CANDIDATE_URL }}
+        run: |
+          set -eu
+          node build/cli.js scan "$BEFORE" --authorized --out before --fail-on never
+          node build/cli.js scan "$AFTER" --authorized --phase post --baseline before/*/report.json --out after --pdf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: authorized-reports
+          path: after/
+          retention-days: 2
