@@ -77,6 +77,8 @@ function identity(v: Finding) {
   )
     title = title.replace(/\d+/g, "#");
   if (v.group === "Links") title = title.replace(/^\d+ · /, "HTTP · ");
+  if (v.group === "HTTP" && /^Page returned \d+$/.test(title))
+    title = "Page returned error";
   return JSON.stringify([v.group, v.device, title]);
 }
 const intrinsic = (v: Finding) =>
@@ -110,6 +112,15 @@ export function changes(curr: Report, old?: Report) {
       if (after.has(identity(i))) continue;
       const uncertain =
         curr.status >= 400 ||
+        (i.group === "Performance" &&
+          !curr.views?.some((v) => v.device === i.device && v.ms > 0)) ||
+        (i.group === "Images" &&
+          curr.issues.some(
+            (j) =>
+              j.group === "HTTP" &&
+              j.device === i.device &&
+              /resource failure/.test(j.title),
+          )) ||
         curr.issues.length >= 150 ||
         curr.issues.some(
           (j) =>
