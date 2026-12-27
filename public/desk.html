@@ -548,6 +548,24 @@
       z-index: 2;
       pointer-events: none;
     }
+    textarea[readonly] {
+      font: inherit;
+      line-height: 1.55;
+      border-radius: 8px;
+      padding: 12px;
+      margin: 8px 0;
+      background: transparent;
+      color: inherit;
+    }
+    .item summary {
+      cursor: pointer;
+      font-weight: 600;
+      margin: 10px 0;
+    }
+    .item {
+      content-visibility: auto;
+      contain-intrinsic-size: auto 215px;
+    }
   </style>
   <aside>
     <strong
@@ -560,7 +578,7 @@
   </aside>
   <main>
     <header>
-      <div><em>● Local workspace</em> <small>1.1 alpha 2</small></div>
+      <div><em>● Local workspace</em> <small>1.1 alpha 3 · dev</small></div>
       <div class="actions">
         <button id="mode" aria-label="Switch color theme"></button
         ><button class="primary" data-go="New scan">＋ New scan</button>

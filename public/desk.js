@@ -85,7 +85,7 @@ const panel = (r) =>
       : "") +
   "</div></article>";
 const fields = () =>
-  '<label>Page limit (1–40)<input name="limit" type="number" required min="1" max="40" value="' +
+  '<label>Page limit (1–200)<input name="limit" type="number" required min="1" max="200" value="' +
   esc(localStorage.pages || 3) +
   '"></label><label><input name="images" type="checkbox" ' +
   (localStorage.images === "off" ? "" : "checked") +
@@ -183,7 +183,7 @@ function show(n, id = "") {
           esc(prev && !prev.target.includes("[") ? prev.target : "") +
           '"></label>' +
           fields() +
-          '<p>Public HTTPS only. No query, fragment or credentials. Same-origin links and sitemap entries may be requested. Avoid sensitive paths and pages with side effects.</p><label><input name="authorized" type="checkbox" required> I am authorized to check this site and its read-only pages.</label><button class="primary">' +
+          '<p>For low-memory devices, start with 3 pages and turn off screenshots. Reports stop at 35 MB. Public HTTPS only. No query, fragment or credentials. Same-origin links and sitemap entries may be requested. Avoid sensitive paths and pages with side effects.</p><label><input name="authorized" type="checkbox" required> I am authorized to check this site and its read-only pages.</label><button class="primary">' +
           (compare ? "Scan and compare" : "Start scan") +
           "</button></form>";
   }
@@ -248,7 +248,7 @@ async function result(id) {
         i,
       ) => `<div class="item" data-area="${esc(category(i))}" data-state="${esc(i.change)}"><em class="${esc(i.severity)}">${esc(i.severity)}</em> <em>${esc(i.change)}</em> ${esc(category(i))} · ${esc(i.device)}
   <b>${esc(i.title)}</b>${i.change === "Changed" ? "<small>Before · " + esc(i.previous) + "</small>" : ""}
-  <p>${esc(i.cause)}</p><div class="fix">${i.change === "Resolved" ? "Previous recommendation" : "Recommended action"} · ${esc(i.fix)}</div></div>`,
+  <p>${esc(i.cause)}</p><div class="fix">${i.change === "Resolved" ? "Previous recommendation" : "Recommended action"} · ${esc(i.fix)}</div>${["Resolved", "Unverified"].includes(i.change) || i.level === "Info" ? "" : `<details><summary>AI fix prompt</summary><textarea readonly rows="5" style="width:100%" aria-label="Fix prompt">${esc(promptText(i))}</textarea><button type="button" data-copy="prompt">Copy prompt</button></details>`}</div>`,
     )
     .join("")}
   </article>`,
@@ -381,11 +381,37 @@ document.onsubmit = async (e) => {
     fail(err);
   }
 };
+function promptText(i) {
+  const issue = i.title
+    .split(" · ")[0]
+    .replace(/[^a-zA-Z0-9 .%()_-]/g, "")
+    .slice(0, 95);
+  return (
+    "Review this LaunchSieve observation in my codebase (" +
+    i.device +
+    "): " +
+    issue +
+    ". " +
+    i.fix +
+    " Confirm it is reproducible first. Propose a minimal accessible fix and regression test. Preserve existing behavior and security policies. Do not deploy, send data or use real credentials."
+  );
+}
 document.onclick = async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
   try {
+    if (d.copy) {
+      const t = b.previousElementSibling;
+      t.select();
+      try {
+        await navigator.clipboard.writeText(t.value);
+        b.textContent = "Copied";
+      } catch {
+        b.textContent = "Selected — copy manually";
+      }
+      return;
+    }
     if (d.visual) await visual(b);
     if (
       b.id === "exit" &&
