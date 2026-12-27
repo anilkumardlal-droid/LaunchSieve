@@ -1,6 +1,8 @@
 # LaunchSieve — Test Before You Launch.
 
-Open Source Deployment QA & Regression Testing Software · **Unreleased 1.1.0-alpha.3 workbench**. [Windows alpha.2](https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.1.0-alpha.2) is limited to 40 pages. It does not include the newer reports, review hints or copy prompts. See [API, validation and benchmarks](docs/validation.md).
+**Feature freeze** · No public beta. [Testing guide and known issues](https://github.com/anilkumardlal-droid/LaunchSieve/blob/workbench-1.1/docs/beta.md) · [Report privately](https://github.com/anilkumardlal-droid/LaunchSieve/security/advisories/new).
+
+Local-first Open Source Deployment QA & Regression Testing Software · **Unreleased 1.1.0-alpha.3 workbench**. [Windows alpha.2](https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.1.0-alpha.2) is limited to 40 pages. It does not include the newer reports, review hints or copy prompts. See [API, validation and benchmarks](docs/validation.md).
 
 A deployment QA engine and offline report viewer for sites you own. Compare a preview with a deployed page without uploading scan data to a service. MIT · Node 24 recommended.
 
