@@ -1,6 +1,8 @@
-# LaunchSieve
+# LaunchSieve — Test Before You Launch.
 
-A deployment QA engine and offline report viewer for sites you own. Compare a preview with a deployed page without uploading scan data to a service. MIT · v1.1.0-alpha.2 · Node 24 recommended.
+Open Source Deployment QA & Regression Testing Software · **Unreleased 1.1.0-alpha.3 workbench**. [Windows alpha.2](https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.1.0-alpha.2) is limited to 40 pages. It does not include the newer reports, review hints or copy prompts. See [API, validation and benchmarks](docs/validation.md).
+
+A deployment QA engine and offline report viewer for sites you own. Compare a preview with a deployed page without uploading scan data to a service. MIT · Node 24 recommended.
 
 [Official site](https://launchsieve.pages.dev/) · [Stable 1.0.0](https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.0.0) · [Audit](AUDIT.md)
 
@@ -19,7 +21,7 @@ This branch is for evaluation. The stable download still contains the earlier of
 - Linux — use sh LaunchSieve.command with the Chromium system libraries installed. See below for the optional system dependency command.
 - Keep the terminal open. If browser launch fails, open the printed private address on the same computer. Never share this address. Stop with Ctrl+C. Install updates in a new folder. Delete the folder to uninstall. Reports are separate.
 
-Select New scan, supply an authorized anonymous HTTPS page, choose 1–40 pages and confirm permission. The dashboard groups projects by origin. Stop finishes the current page and exports partial work. Cancel discards the run. History persists under ~/.launchsieve/runs by default. Delete from History to remove local copies. Remove exports separately. Defaults and theme use browser storage for the current local origin, which changes across restarts.
+Select New scan, supply an authorized anonymous HTTPS page, choose 1–200 pages and confirm permission. The dashboard groups projects by origin. Stop finishes the current page and exports partial work. Cancel discards the run. History persists under ~/.launchsieve/runs by default. Delete from History to remove local copies. Remove exports separately. Defaults and theme use browser storage for the current local origin, which changes across restarts.
 
 Compare uses a saved baseline and scans the same deployment or a new staging or production URL. Exact pathname hashes match across hosts. New, changed, existing and resolved rows compare category, device and normalized finding title. Inspect difference opens before, current and pixel difference images on demand. Category filters include Security, SEO and Performance when corresponding findings exist. Comparison evidence is saved with new runs even if the baseline is later removed. Incomplete coverage can change findings. Open saved HTML or PDF for side-by-side screenshots, pixel diffs, per-page status chains and recommendations. Keep baseline data until comparison review is complete. Batch JSON embeds per-page reports. It is a different format from a single CLI report.
 
@@ -89,4 +91,4 @@ CI tests a local fixture on pushes and pull requests. A v-prefixed tag creates a
 
 ## Limits
 
-CLI scans one page. Dashboard samples up to 40 pages. Two Chromium viewports, same-origin assets and up to 20 internal HEAD checks. No login, signup or form submission, hosted service, vulnerability testing, cross-browser suite or full-site crawl. JS applications depending on third parties or API calls may render incompletely. See docs/architecture.md for comparison rules and coverage. Open SECURITY.md before handling reports.
+CLI scans one page. Dashboard samples up to 200 pages. Two Chromium viewports, same-origin assets and up to 20 internal link checks (HEAD and selective GET confirmation). No login, signup or form submission, hosted service, vulnerability testing, cross-browser suite or full-site crawl. JS applications depending on third parties or API calls may render incompletely. See docs/architecture.md for comparison rules and coverage. Open SECURITY.md before handling reports.

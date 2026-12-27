@@ -1,5 +1,9 @@
 # Change log
 
+## Unreleased · 1.1.0-alpha.3
+
+Bounded 1–200 page jobs, mobile link discovery, selective GET confirmation, readiness hints, local prompt copying, workflow and redirect regression evidence. Installer verification now checks the checksum and payload after repair. Build artifacts only, no automatic preview publication.
+
 ## 1.1.0-alpha.2
 
 Visual review in the dashboard, normalized issue changes, retained comparisons, page coverage and a Windows x64 installer pipeline. Pre-release only.
