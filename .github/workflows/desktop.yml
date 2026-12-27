@@ -52,24 +52,5 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: verified-npm
-          path: launchsieve-1.1.0-alpha.2.tgz
+          path: launchsieve-1.1.0-alpha.3.tgz
           if-no-files-found: error
-  preview:
-    needs: [build, verify]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: verified-setup
-      - uses: actions/download-artifact@v8.0.2
-        with:
-          name: verified-npm
-      - name: Publish only the tested prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          sha256sum --check SHA256SUMS.txt
-          gh release create v1.1.0-alpha.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'LaunchSieve 1.1 alpha 2 · Windows x64 setup' --notes 'Unsigned evaluation build. Windows 10 (build 19041+) and Windows 11 x64 are targets. Automated installation, live scan and removal run on Windows Server 2025. Client editions still need testing. Download Setup.exe and verify SHA256SUMS.txt. Runtime and Chromium included. Use only trusted, authorized read-only pages. Review new, changed and resolved findings, screenshots and coverage gaps. A run samples up to 40 pages. Reports stay under .launchsieve in your profile after uninstall. Exit LaunchSieve before removing it. Version 1.0.0 remains stable.' *-Setup.exe SHA256SUMS.txt launchsieve-1.1.0-alpha.2.tgz
