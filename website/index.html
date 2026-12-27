@@ -171,7 +171,21 @@
         align-items: start;
         margin: 22px 0;
       }
+      .skip {
+        position: absolute;
+        top: -100px;
+        background: white;
+        padding: 12px;
+      }
+      .skip:focus {
+        top: 8px;
+      }
+      :focus-visible {
+        outline: 3px solid #087565;
+        outline-offset: 4px;
+      }
       .shots img {
+        height: auto;
         display: block;
         width: 100%;
         border-radius: 12px;
@@ -205,7 +219,8 @@
     </style>
   </head>
   <body>
-    <nav>
+    <a class="skip" href="#content">Skip to content</a>
+    <nav aria-label="Main">
       <b
         ><svg
           width="32"
@@ -226,15 +241,15 @@
         >
       </div>
     </nav>
-    <main>
+    <main id="content">
       <header>
         <div>
           <small>OPEN SOURCE / LOCAL QA</small>
           <h1>Test Before You Launch.</h1>
           <p>
-            Open source deployment QA and regression testing. Compare staging
-            with production. Check desktop and mobile layouts, broken links and
-            browser errors. Keep the evidence on your machine.
+            Local-first open source deployment QA and regression testing.
+            Compare staging with production. Check desktop and mobile layouts,
+            broken links and browser errors. Keep the evidence on your machine.
           </p>
           <a class="btn" href="#download">Get LaunchSieve ↓</a
           ><a href="#docs">Getting started</a>
@@ -309,11 +324,17 @@
           <a href="/changes.webp"
             ><img
               loading="lazy"
+              width="1440"
+              height="850"
+              decoding="async"
               src="/changes.webp"
               alt="Desktop dashboard with deployment changes for a local test site" /></a
           ><a href="/mobile.webp"
             ><img
               loading="lazy"
+              width="390"
+              height="850"
+              decoding="async"
               src="/mobile.webp"
               alt="Mobile dashboard with security filters applied"
           /></a>
@@ -326,6 +347,11 @@
       <section id="download">
         <small>02 / DOWNLOAD</small>
         <h2>Choose your version.</h2>
+        <p>
+          <strong>Closed beta is not open.</strong> Alpha 3 is undergoing
+          private verification. There is no beta download. Never install a file
+          offered as a beta by an unofficial mirror.
+        </p>
         <p>
           Stable v1.0.0 is a single-page CLI with an offline report viewer. It
           requires Node.js and Chromium. The multi-page dashboard is under
@@ -349,7 +375,11 @@
           <strong>Unsigned prerelease.</strong> The installer was tested on
           Windows Server 2025. Windows 10 (build 19041+) and Windows 11 x64 are
           targets awaiting client testing. Verify the checksum before
-          installing. Keep Windows protection enabled.
+          installing. Keep Windows protection enabled. The expected SHA-256 for
+          the alpha 2 installer is
+          <code
+            >623214caddbcb76ee343aa07e2328f6cf0952520902bd2d39b47e15cc4694741</code
+          >.
         </p>
         <a
           class="btn"
