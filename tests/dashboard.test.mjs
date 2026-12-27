@@ -35,7 +35,8 @@ test(
   "dashboard lifecycle, crawl, exports, comparison and isolated workflow",
   { timeout: 160000 },
   async (t) => {
-    let origin,
+    let brokenWorkflow = false,
+      origin,
       after = false,
       writes = 0;
     const site = createServer((q, r) => {
@@ -64,7 +65,9 @@ test(
           (after ? "#ccc" : "white") +
           '"><main><h1>Check</h1><a href="/link">Next</a>' +
           (after ? '<img src="/broken.png">' : "") +
-          '<form action="/write" method="post"><input id="mail" type="email" required><button id="go" type="button" onclick="document.getElementById(\'ok\').hidden=false;fetch(\'/write\')">Save</button><p hidden id="ok">Ready</p></form></main></body></html>',
+          '<form action="/write" method="post"><input id="mail" type="email" required><button ' +
+          (brokenWorkflow ? "disabled" : "") +
+          ' id="go" type="button" onclick="document.getElementById(\'ok\').hidden=false;fetch(\'/write\')">Save</button><p hidden id="ok">Ready</p></form></main></body></html>',
       );
     });
     await new Promise((r) => site.listen(0, "127.0.0.1", r));
@@ -114,6 +117,8 @@ test(
         ),
       );
     }
+    if (process.env.REVIEW_SHOTS)
+      await p.screenshot({ path: "artifacts/overview.png" });
     await click("#mode");
     await click('[data-go="Settings"]');
     await p.fill("[name=limit]", "3");
@@ -125,6 +130,20 @@ test(
     await p.locator("#live section").waitFor();
     await p.locator("#filter").waitFor();
     assert.match(await p.innerText("main"), /3 attempted/);
+    await click(".item details summary");
+    assert.match(
+      await p.locator(".item textarea").first().inputValue(),
+      /regression test/,
+    );
+    await click("[data-copy]");
+    await p
+      .getByRole("button", { name: /Copied|Selected/ })
+      .first()
+      .waitFor({ timeout: 4000 });
+    assert.match(
+      await p.locator("[data-copy]").first().innerText(),
+      /Copied|Selected/,
+    );
     for (const format of ["pdf", "html", "json"]) {
       const event = p.waitForEvent("download");
       await click('[data-file$=":' + format + '"]');
@@ -149,6 +168,8 @@ test(
     await p.getByText("Deployment changes").waitFor();
     assert.match(await p.innerText("main"), /Image failed/);
     assert.match(await p.innerText("main"), /pixels changed/);
+    if (process.env.REVIEW_SHOTS)
+      await p.screenshot({ path: "artifacts/changes.png" });
     await click("[data-visual]");
     await p.locator("dialog img").nth(2).waitFor();
     await p.waitForFunction(() =>
@@ -229,6 +250,17 @@ test(
         .length,
       6,
     );
+    brokenWorkflow = true;
+    const recipe = ["email mail", "click go", "visible ok"];
+    const first = await scan(origin, {
+      authorized: true,
+      local: true,
+      workflow: recipe,
+      baseline: report,
+    });
+    assert.ok(
+      first.issues.some((i) => i.group === "Regression" && i.level === "Error"),
+    );
     assert.equal(writes, 0);
     assert.deepEqual(errors, []);
   },
@@ -288,4 +320,64 @@ test("failed page status changes and missing measurement are not fixes", () => {
     changes({ status: 200, issues: [], views: [] }, old)[1].change,
     "Unverified",
   );
+});
+test("bounded scan settings and comparable workflow evidence", async () => {
+  const { crawl, MAX_PAGES } = await import("../build/site.js");
+  assert.equal(MAX_PAGES, 200);
+  for (const limit of [0, 1.2, 201, "41"])
+    await assert.rejects(
+      crawl(
+        {
+          url: "https://example.org/",
+          authorized: true,
+          images: false,
+          id: "test",
+          limit,
+        },
+        () => {},
+        () => false,
+      ),
+      /Invalid scan/,
+    );
+  const failure = {
+    title: "Step 2 failed",
+    group: "Workflow",
+    device: "Mobile",
+    level: "Error",
+  };
+  const old = { workflowId: "one", issues: [failure] };
+  const now = {
+    workflowId: "two",
+    status: 200,
+    issues: [{ ...failure, title: "Step 2 passed", level: "Info" }],
+  };
+  assert.equal(changes(now, old).at(-1).change, "Unverified");
+  now.workflowId = "one";
+  assert.equal(changes(now, old).at(-1).change, "Resolved");
+});
+test("review hints, HEAD fallback and mobile-only discovery", async (t) => {
+  let writes = 0;
+  const site = createServer((q, r) => {
+    if (q.method === "POST" || q.url === "/write") writes++;
+    if (q.url === "/real" && q.method === "HEAD") r.statusCode = 405;
+    r.setHeader("content-type", "text/html");
+    r.end(
+      '<html lang="en"><meta name="viewport" content="width=device-width"><title>QA</title><main><h1>Page</h1><p>Lorem ipsum dolor sit amet</p><p hidden>Your headline here</p><a href="#nowhere">Go</a><a href="#ok">OK</a><div id="ok"></div><a href="/real">Real</a><button onclick="fetch(\'/write\')"></button><script>if(innerWidth<500)document.body.insertAdjacentHTML("beforeend",\'<a href="/mobile">Mobile</a>\')</script></main></html>',
+    );
+  });
+  await new Promise((r) => site.listen(0, "127.0.0.1", r));
+  t.after(() => site.close());
+  const paths = new Set();
+  const result = await scan("http://127.0.0.1:" + site.address().port, {
+    authorized: true,
+    local: true,
+    discover: (x) => paths.add(new URL(x).pathname),
+  });
+  assert.ok(paths.has("/mobile"));
+  assert.ok(paths.has("/real"));
+  assert.equal(result.links.find((l) => l.path === "/real").status, 200);
+  assert.equal(writes, 0);
+  const hints = result.issues.filter((i) => i.group === "Readiness");
+  assert.equal(hints.length, 6);
+  assert.ok(hints.every((i) => i.title.startsWith("1 ")));
 });
