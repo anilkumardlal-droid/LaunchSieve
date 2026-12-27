@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { dashboard } from "../build/dashboard.js";
 import { chromium } from "playwright-core";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -41,6 +41,17 @@ test(
     assert.equal(r.status, 200);
     assert.equal(r.views.length, 2);
     assert.ok(r.expires);
+    assert.equal(batch.target, "https://launchsieve.pages.dev/");
+    const prefix = join(folder, "runs", batch.id);
+    const html = await readFile(prefix + ".html", "utf8");
+    assert.match(html, /Website quality review/);
+    assert.match(html, /Pages rendered/);
+    assert.equal((html.match(/<img /g) || []).length, 2);
+    assert.equal((await readFile(prefix + ".pdf")).subarray(0, 5).toString(), "%PDF-");
+    if (process.env.LAUNCHSIEVE_SAMPLE === "yes") {
+      for (const ext of [".pdf", ".html"])
+        await copyFile(prefix + ext, "LaunchSieve-Audit" + ext);
+    }
     assert.ok(
       !r.issues.some(
         (i) =>
