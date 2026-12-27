@@ -6,6 +6,8 @@ import { crawl } from "../build/site.js";
 import assert from "node:assert/strict";
 let origin;
 const mode = process.argv[2];
+const size = Number(process.argv[3] || 41);
+assert.ok(Number.isInteger(size) && size >= 1 && size <= 200);
 const server = createServer((req, res) => {
   const end = (text, type = "text/html") => {
     res.setHeader("Content-Type", type);
@@ -17,7 +19,7 @@ const server = createServer((req, res) => {
     return end(
       "<urlset>" +
         Array.from(
-          { length: mode === "crawl" ? 41 : 1 },
+          { length: mode === "crawl" ? size : 1 },
           (_, i) => "<url><loc>" + origin + "/" + (i || "") + "</loc></url>",
         ).join("") +
         "</urlset>",
@@ -46,8 +48,11 @@ try {
   if (mode === "crawl") {
     const start = performance.now();
     const r = await crawl(
-      { url: origin, limit: 41, id: "test", images: false, authorized: true },
-      () => {},
+      { url: origin, limit: size, id: "test", images: false, authorized: true },
+      (s) => {
+        if (s.startsWith("Checked "))
+          console.error(s, process.memoryUsage().rss);
+      },
       () => false,
       undefined,
       true,
@@ -60,7 +65,7 @@ try {
         rendered: r.pages.filter((p) => p.report?.status === 200).length,
       }),
     );
-    assert.equal(r.pages.filter((p) => p.report?.status === 200).length, 41);
+    assert.equal(r.pages.filter((p) => p.report?.status === 200).length, size);
   } else
     for (let round = 0; round < 3; round++) {
       const start = performance.now();

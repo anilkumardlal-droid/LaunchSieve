@@ -239,6 +239,27 @@ test(
     await p.getByText(/Cancelled/).waitFor();
     await click("[data-go=History]");
     assert.equal(await p.locator("article").count(), 3);
+    const diag = p.waitForEvent("download");
+    await click("[data-diagnostics]");
+    const summary = JSON.parse(
+      await readFile(await (await diag).path(), "utf8"),
+    );
+    assert.deepEqual(Object.keys(summary).sort(), [
+      "attempted",
+      "blocked",
+      "durationMs",
+      "failed",
+      "schema",
+    ]);
+    assert.ok(Object.values(summary).every(Number.isSafeInteger));
+    await click("[data-view]");
+    await p.locator("#filter").waitFor();
+    await click("[data-go=History]");
+    p.once("dialog", (x) => x.accept());
+    await click("[data-delete]");
+    await p.waitForFunction(
+      () => document.querySelectorAll("article").length === 2,
+    );
     const report = await scan(origin, {
       authorized: true,
       local: true,
