@@ -1,4 +1,16 @@
-# LaunchSieve
+# LaunchSieve — Test Before You Launch.
+
+Open Source Deployment QA & Regression Testing Software · [Website](https://launchsieve.pages.dev/)
+
+| Channel | What you get |
+| --- | --- |
+| [Stable v1.0.0](https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.0.0) · this branch | Single-page CLI and offline viewer. The installation steps below apply here. |
+| [Windows x64 preview v1.1.0-alpha.2](https://github.com/anilkumardlal-droid/LaunchSieve/releases/tag/v1.1.0-alpha.2) | Unsigned standalone installer with Node and Chromium, local dashboard, up to 40 pages and comparison. Windows Server 2025 tested. Windows 10/11 client verification pending. Verify SHA256SUMS.txt before opening. |
+| [Development](https://github.com/anilkumardlal-droid/LaunchSieve/tree/workbench-1.1) | Latest changes and dashboard documentation. Unreleased work is separate from the installer. |
+
+Use only on authorized read-only sites. Review screenshots before sharing. No hosted scanning service.
+
+## Stable CLI
 
 A deployment QA engine and offline report viewer for sites you own. Compare a preview with a deployed page without uploading scan data to a service. MIT · v1.0.0 · Node 24 recommended.
 
@@ -65,3 +77,4 @@ CI tests a local fixture on pushes and pull requests. A v-prefixed tag creates a
 ## Limits
 
 One page, two Chromium viewports, same-origin assets and up to 20 internal HEAD checks. No login, signup or form submission, persistence service, vulnerability testing, cross-browser suite or full-site crawl. JS applications depending on third parties or API calls may render incompletely. See docs/architecture.md for comparison rules and coverage. Open SECURITY.md before handling reports.
+
