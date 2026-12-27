@@ -107,8 +107,9 @@ export async function transport(url: URL, local: boolean) {
     });
   }
   let queue = Promise.resolve();
+  let scheduled = 0;
   function get(u: URL, method = "GET") {
-    if (count >= 110 || total >= 24e6) throw Error("Budget exhausted");
+    if (++scheduled > 110 || total >= 24e6) throw Error("Budget exhausted");
     const work = queue.then(async () => {
       await sleep(Math.max(0, next - Date.now()));
       next = Date.now() + 150;

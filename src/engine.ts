@@ -25,6 +25,7 @@ type View = {
 };
 export type Report = {
   schema: 1;
+  workflowId?: string;
   time: string;
   target: string;
   phase: string;
@@ -88,6 +89,9 @@ export async function scan(
   const first = await net.follow(url);
   const report: Report = {
     schema: 1,
+    workflowId: opt.workflow
+      ? createHash("sha256").update(JSON.stringify(opt.workflow)).digest("hex")
+      : undefined,
     target: url.origin + safePath(url.pathname),
     time: new Date().toISOString(),
     phase: opt.phase || "pre",
@@ -211,6 +215,67 @@ export async function scan(
           "navigation",
         )[0] as PerformanceNavigationTiming;
         return {
+          readiness: (() => {
+            const visible = (n: HTMLElement) =>
+              n.getClientRects().length > 0 &&
+              getComputedStyle(n).visibility === "visible" &&
+              !n.closest("[hidden],[aria-hidden=true],pre,code,template");
+            const anchors = Array.from(
+              document.querySelectorAll<HTMLAnchorElement>("a[href]"),
+            )
+              .slice(0, 500)
+              .filter(visible);
+            let empty = 0,
+              broken = 0;
+            for (const a of anchors) {
+              if (
+                a.hasAttribute("onclick") ||
+                a.hasAttribute("aria-controls") ||
+                a.getAttribute("role") === "button" ||
+                a.hasAttribute("download")
+              )
+                continue;
+              const href = a.getAttribute("href")!.trim();
+              if (
+                !href ||
+                href === "#" ||
+                /^javascript:\s*void\(0\);?$/i.test(href)
+              )
+                empty++;
+              else if (
+                /^#[a-zA-Z][\w.-]*$/.test(href) &&
+                !/^#top$/i.test(href) &&
+                !document.getElementById(href.slice(1)) &&
+                !document.getElementsByName(href.slice(1)).length
+              )
+                broken++;
+            }
+            const placeholders = Array.from(
+              document.querySelectorAll<HTMLElement>("p,h1,h2,h3,button"),
+            )
+              .slice(0, 500)
+              .filter(
+                (n) =>
+                  visible(n) &&
+                  /^(lorem ipsum dolor sit amet\b|(?:insert (?:your )?(?:text|title) here|your headline here|todo: replace)\s*[.!]?$)/i.test(
+                    n.innerText.trim(),
+                  ),
+              ).length;
+            const buttons = Array.from(
+              document.querySelectorAll<HTMLButtonElement>("button:enabled"),
+            )
+              .slice(0, 300)
+              .filter(
+                (n) =>
+                  visible(n) &&
+                  !n.innerText.trim() &&
+                  !n.getAttribute("aria-label") &&
+                  !n.getAttribute("aria-labelledby") &&
+                  !n.title &&
+                  !n.querySelector("img[alt],svg title"),
+              ).length;
+            return { empty, broken, placeholders, buttons };
+          })(),
           title: document.title.trim(),
           description: meta("description"),
           robots: meta("robots"),
@@ -253,6 +318,45 @@ export async function scan(
             ),
         };
       });
+      for (const [key, label, fix] of [
+        [
+          "empty",
+          "possible placeholder links",
+          "Replace empty destinations with real URLs or semantic buttons. Check delegated handlers first.",
+        ],
+        [
+          "broken",
+          "fragment targets not found",
+          "Match each fragment with a rendered ID. Verify any lazy-loaded sections.",
+        ],
+        [
+          "placeholders",
+          "possible unfinished text blocks",
+          "Replace sample copy or confirm the text is intentional.",
+        ],
+        [
+          "buttons",
+          "buttons without obvious labels",
+          "Confirm the accessible name and add visible text or an accessible label.",
+        ],
+      ] as const)
+        if (state.readiness[key])
+          add(
+            "Warning",
+            "Readiness",
+            state.readiness[key] + " " + label,
+            fix,
+            device,
+          );
+      if (device === "Mobile")
+        for (const href of state.links) {
+          try {
+            const entry = new URL(href);
+            entry.hash = "";
+            if (eligible(entry) && entry.origin === url.origin)
+              opt.discover?.(entry.href);
+          } catch {}
+        }
       for (const path of state.missing)
         add(
           "Error",
@@ -428,7 +532,7 @@ export async function scan(
               paths.add(u.pathname);
           } catch {}
         }
-        for (const path of [...paths].slice(20, 100))
+        for (const path of [...paths].slice(20, 500))
           opt.discover?.(new URL(path, url).href);
         if (paths.size > 20)
           add(
@@ -440,7 +544,9 @@ export async function scan(
         for (const path of [...paths].slice(0, 20)) {
           try {
             const link = new URL(path, url);
-            const res = await net.follow(link, "HEAD");
+            let res = await net.follow(link, "HEAD");
+            if ([403, 404, 405, 410, 501].includes(res.code))
+              res = await net.follow(link, "GET");
             if (
               res.code < 400 &&
               /text\/html/i.test(res.headers["content-type"] || "")
@@ -541,8 +647,44 @@ export async function scan(
       await context.close();
     }
     if (base) {
+      if (base.workflowId && base.workflowId === report.workflowId) {
+        for (const step of report.issues.filter(
+          (i) => i.group === "Workflow" && i.level === "Error",
+        )) {
+          if (
+            base.issues.some(
+              (i) =>
+                i.group === "Workflow" &&
+                i.device === step.device &&
+                i.title === step.title.replace(/failed$/, "passed"),
+            )
+          )
+            add(
+              "Error",
+              "Regression",
+              "Workflow regression · " + step.title,
+              "Repeat the identical local recipe and inspect the first failing step.",
+              step.device,
+            );
+        }
+      }
       for (const item of report.links) {
         const old = base.links.find((l) => l.path === item.path);
+        if (
+          old &&
+          old.status === item.status &&
+          old.chain.join() !== item.chain.join()
+        )
+          add(
+            "Warning",
+            "Links",
+            "Changed redirect chain · " + item.path,
+            "Compare response codes " +
+              old.chain.join(" → ") +
+              " with " +
+              item.chain.join(" → ") +
+              ". Verify intended redirects.",
+          );
         if (old && old.status !== item.status)
           add(
             "Warning",

@@ -121,7 +121,7 @@ export async function extras({
             .every((it) => typeof it.loc === "string" && valid(it.loc))
         )
           throw Error();
-        if (xml.sitemapindex && discover && report.target === u.origin + "/") {
+        if (xml.sitemapindex && discover) {
           for (const part of [items].flat().slice(0, 3)) {
             const sub = new URL(part.loc);
             if (sub.origin !== u.origin) continue;
@@ -136,13 +136,13 @@ export async function extras({
               throw Error();
             const entries = new XMLParser({ processEntities: false }).parse(txt)
               .urlset?.url;
-            for (const item of [entries].flat().slice(0, 200))
+            for (const item of [entries].flat().slice(0, 1000))
               if (item && typeof item.loc === "string" && valid(item.loc))
                 discover(item.loc);
           }
         }
         if (xml.urlset && discover)
-          for (const item of [items].flat().slice(0, 200)) discover(item.loc);
+          for (const item of [items].flat().slice(0, 1000)) discover(item.loc);
       }
     } catch {
       add(

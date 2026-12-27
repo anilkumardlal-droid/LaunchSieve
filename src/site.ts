@@ -2,6 +2,7 @@ import { scan, type Report, type Finding } from "./engine.js";
 import { validate, eligible } from "./net.js";
 import { safePath } from "./compare.js";
 import { createHash } from "node:crypto";
+export const MAX_PAGES = 200;
 export type PageResult = {
   key: string;
   path: string;
@@ -32,6 +33,10 @@ export function severity(i: Finding) {
 }
 export function reason(i: Finding) {
   const help: Record<string, string> = {
+    Readiness:
+      "A visible control or text matches a common unfinished pattern. Confirm intended behavior manually.",
+    Workflow:
+      "A local workflow step was evaluated with network requests blocked.",
     Runtime:
       "Chromium recorded a script or console failure during page load. Blocked dependencies can contribute.",
     Links:
@@ -72,7 +77,7 @@ function identity(v: Finding) {
   let title = v.title;
   if (v.group === "Accessibility") title = title.split(" · ")[0];
   if (
-    ["Runtime", "Layout", "Scope"].includes(v.group) ||
+    ["Runtime", "Layout", "Scope", "Readiness"].includes(v.group) ||
     /resource failure|H1 headings/.test(title)
   )
     title = title.replace(/\d+/g, "#");
@@ -82,7 +87,9 @@ function identity(v: Finding) {
   return JSON.stringify([v.group, v.device, title]);
 }
 const intrinsic = (v: Finding) =>
+  v.group !== "Regression" &&
   v.group !== "Visual" &&
+  !(v.group === "Workflow" && v.level === "Info") &&
   !/^(Changed |New script provider|Status changed|Load time increased)/.test(
     v.title,
   );
@@ -98,13 +105,18 @@ export function changes(curr: Report, old?: Report) {
       cause: reason(i),
       previous: prev?.title,
       severity: severity(i),
-      change: !old
-        ? "Observed"
-        : !prev
-          ? "New"
-          : prev.title !== i.title || prev.level !== i.level
-            ? "Changed"
-            : "Existing",
+      change:
+        !old ||
+        (i.group === "Workflow" &&
+          (i.level === "Info" ||
+            !curr.workflowId ||
+            old.workflowId !== curr.workflowId))
+          ? "Observed"
+          : !prev
+            ? "New"
+            : prev.title !== i.title || prev.level !== i.level
+              ? "Changed"
+              : "Existing",
     };
   });
   if (old)
@@ -112,6 +124,17 @@ export function changes(curr: Report, old?: Report) {
       if (after.has(identity(i))) continue;
       const uncertain =
         curr.status >= 400 ||
+        (i.group === "Workflow" &&
+          (!old.workflowId ||
+            old.workflowId !== curr.workflowId ||
+            !curr.issues.some(
+              (j) =>
+                j.device === i.device &&
+                j.group === "Workflow" &&
+                j.title === i.title.replace(/failed$/, "passed"),
+            ))) ||
+        (curr.blocked > 0 &&
+          ["Runtime", "Images", "Readiness", "Layout"].includes(i.group)) ||
         (i.group === "Performance" &&
           !curr.views?.some((v) => v.device === i.device && v.ms > 0)) ||
         (i.group === "Images" &&
@@ -159,10 +182,11 @@ export async function crawl(
   local = false,
 ) {
   if (
-    !input.authorized ||
+    input.authorized !== true ||
+    typeof input.images !== "boolean" ||
     !Number.isInteger(input.limit) ||
     input.limit < 1 ||
-    input.limit > 40
+    input.limit > MAX_PAGES
   )
     throw Error("Invalid scan");
   const start = validate(input.url, local),
@@ -183,18 +207,27 @@ export async function crawl(
     try {
       const u = new URL(s);
       if (
-        queue.size < 250 &&
         u.origin === start.origin &&
         eligible(u) &&
         !/[.](pdf|zip|css|js|jpg|png|gif|svg|mp4|xml|json|webp|exe|woff2?)$/i.test(
           u.pathname,
         )
-      )
-        queue.add(u.href);
+      ) {
+        if (queue.size < 1000) queue.add(u.href);
+        else if (!queue.has(u.href) && batch.state === "Complete")
+          batch.state = "Discovery limit";
+      }
     } catch {}
   };
+  const deadline =
+    Date.now() +
+    Math.min(25 * 60000, 480000 + Math.max(0, input.limit - 40) * 8000);
   let bytes = 0;
   for (const href of queue) {
+    if (Date.now() >= deadline) {
+      batch.state = "Time limit";
+      break;
+    }
     if (stop()) {
       batch.state = "Stopped";
       break;
@@ -233,6 +266,7 @@ export async function crawl(
     const prev = base?.pages.find((p) => p.key === key)?.report;
     item.matched = !!prev;
     if (item.report) item.findings = changes(item.report, prev);
+    batch.discovered = queue.size;
     batch.pages.push(item);
     bytes += Buffer.byteLength(JSON.stringify(item));
     progress(
@@ -244,7 +278,7 @@ export async function crawl(
         batch.pages.filter((p) => !p.report).length +
         " unverified",
     );
-    batch.discovered = queue.size;
+
     if (bytes > 35e6) {
       batch.pages.pop();
       batch.state = "Size limit";
@@ -377,7 +411,7 @@ export function reportHTML(b: Batch, base?: Batch) {
  ${r.scripts.length ? "<p>Third-party script hosts · " + r.scripts.map(esc).join(", ") + "</p>" : ""}
  ${shots(r)}
  ${p.findings.map((i) => `<article><b>${esc([i.change, i.severity, i.group, i.device].join(" · "))}</b><h3>${esc(i.title)}</h3>${i.change === "Changed" ? "Previously · " + esc(i.previous) + "<br>" : ""}${esc(i.cause)}<p><b>${i.change === "Resolved" ? "Previous recommendation" : "Recommended action"}</b> &nbsp;${esc(i.fix)}</p></article>`).join("")}
- ${r.links.length ? "<h3>Link checks · HEAD</h3>" + r.links.map((l) => "<div>" + esc(l.path) + " · " + esc(l.chain.join(" → ")) + "</div>").join("") : ""}</section>`;
+ ${r.links.length ? "<h3>Link checks · HEAD / GET</h3>" + r.links.map((l) => "<div>" + esc(l.path) + " · " + esc(l.chain.join(" → ")) + "</div>").join("") : ""}</section>`;
    })
    .join("")}
  <footer>LaunchSieve &nbsp; / &nbsp; Automated QA &nbsp; · &nbsp; Review screenshots and paths before sharing.</footer></main>`;

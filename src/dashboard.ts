@@ -5,7 +5,7 @@ import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { validate } from "./net.js";
-import { changes, type Batch } from "./site.js";
+import { MAX_PAGES, changes, type Batch } from "./site.js";
 const valid = (id: unknown) =>
   typeof id === "string" &&
   /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id);
@@ -100,7 +100,7 @@ export async function dashboard(
             typeof images !== "boolean" ||
             !Number.isInteger(limit) ||
             limit < 1 ||
-            limit > 40 ||
+            limit > MAX_PAGES ||
             (base && !valid(base))
           )
             return reply({}, 400);
@@ -117,10 +117,13 @@ export async function dashboard(
           }));
           child.stdout?.resume();
           child.stderr?.resume();
-          const timeout = setTimeout(() => {
-            error = "Ten-minute deadline reached";
-            child.kill("SIGKILL");
-          }, 600000);
+          const timeout = setTimeout(
+            () => {
+              error = "Scan worker deadline reached";
+              child.kill("SIGKILL");
+            },
+            Math.min(1800000, 600000 + Math.max(0, limit - 40) * 8000),
+          );
           child.on("message", (s) => {
             if (!stopping && !cancel) step = String(s);
           });
@@ -176,7 +179,7 @@ export async function dashboard(
           if (
             !Number.isInteger(index) ||
             index < 0 ||
-            index >= 40 ||
+            index >= MAX_PAGES ||
             !["Mobile", "Desktop"].includes(device)
           )
             return reply({}, 400);
