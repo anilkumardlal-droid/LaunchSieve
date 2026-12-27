@@ -3,12 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>LaunchSieve — Local deployment QA for websites</title>
+    <title>LaunchSieve — Test Before You Launch.</title>
     <meta
       name="description"
       content="Review changes in layout, links, SEO and accessibility before and after a website deployment. Open-source testing with local reports."
     />
     <link rel="canonical" href="https://launchsieve.pages.dev/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:title" content="LaunchSieve — Test Before You Launch." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://launchsieve.pages.dev/" />
+    <meta
+      property="og:image"
+      content="https://launchsieve.pages.dev/changes.webp"
+    />
     <style>
       * {
         box-sizing: border-box;
@@ -156,6 +164,44 @@
           padding: 30px 0;
         }
       }
+      .shots {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+        margin: 22px 0;
+      }
+      .shots img {
+        display: block;
+        width: 100%;
+        border-radius: 12px;
+        border: 1px solid #c6d5d5;
+      }
+      .shots a:focus-visible {
+        outline: 3px solid #087565;
+      }
+      nav,
+      footer {
+        flex-wrap: wrap;
+      }
+      a {
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 640px) {
+        .shots {
+          grid-template-columns: 1fr;
+        }
+        .shots a + a img {
+          max-width: 280px;
+          margin: auto;
+        }
+        nav div {
+          flex-wrap: wrap;
+        }
+        header {
+          padding: 55px 0 30px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -184,11 +230,11 @@
       <header>
         <div>
           <small>OPEN SOURCE / LOCAL QA</small>
-          <h1>See what changed before you ship.</h1>
+          <h1>Test Before You Launch.</h1>
           <p>
-            Compare a staging page with production. Check desktop and mobile
-            layouts, broken links and browser errors. Keep the evidence on your
-            machine.
+            Open source deployment QA and regression testing. Compare staging
+            with production. Check desktop and mobile layouts, broken links and
+            browser errors. Keep the evidence on your machine.
           </p>
           <a class="btn" href="#download">Get LaunchSieve ↓</a
           ><a href="#docs">Getting started</a>
@@ -250,6 +296,32 @@
             </p>
           </article>
         </div>
+      </section>
+      <section id="screens">
+        <small>WORKBENCH / UNRELEASED</small>
+        <h2>Compare a real test run.</h2>
+        <p>
+          These dashboard captures show an intentionally changed local fixture.
+          Review new issues alongside paths that were skipped. Select a
+          screenshot for full resolution.
+        </p>
+        <div class="shots">
+          <a href="/changes.webp"
+            ><img
+              loading="lazy"
+              src="/changes.webp"
+              alt="Desktop dashboard with deployment changes for a local test site" /></a
+          ><a href="/mobile.webp"
+            ><img
+              loading="lazy"
+              src="/mobile.webp"
+              alt="Mobile dashboard with security filters applied"
+          /></a>
+        </div>
+        <a
+          href="https://github.com/anilkumardlal-droid/LaunchSieve/tree/workbench-1.1"
+          >Workbench documentation on GitHub ↗</a
+        >
       </section>
       <section id="download">
         <small>02 / DOWNLOAD</small>
@@ -360,6 +432,45 @@ npx launchsieve scan https://your-domain.example/ --authorized --pdf</pre>
           >All releases ↗</a
         >
       </section>
+      <section id="roadmap">
+        <h2>Roadmap</h2>
+        <p>
+          In development &middot; configurable sampling up to 200 pages,
+          unfinished-content hints and local fix prompts. These changes are
+          outside the alpha 2 installer.
+        </p>
+        <p>
+          Next verification &middot; Windows 10 and 11 client installation,
+          updates, accessibility review and low-memory tests.
+        </p>
+      </section>
+      <section id="contact">
+        <h2>Contact &amp; contributing</h2>
+        <p>
+          <a href="https://github.com/anilkumardlal-droid/LaunchSieve/issues"
+            >Report a non-sensitive issue</a
+          >
+          or
+          <a
+            href="https://github.com/anilkumardlal-droid/LaunchSieve/blob/workbench-1.1/CONTRIBUTING.md"
+            >read the contribution guide</a
+          >. Remove private URLs and secrets from evidence. See
+          <a href="#security">security guidance</a> for sensitive problems.
+        </p>
+      </section>
+      <section id="terms">
+        <h2>Terms of use</h2>
+        <p>
+          Use LaunchSieve only where you have permission. Respect the site's
+          access rules and capacity. You control the target, scan limits and
+          stored reports. Review results manually before release. Software is
+          provided as is under the
+          <a
+            href="https://github.com/anilkumardlal-droid/LaunchSieve/blob/main/LICENSE"
+            >MIT license</a
+          >.
+        </p>
+      </section>
       <section id="about">
         <h2>About LaunchSieve</h2>
         <p>
@@ -370,8 +481,10 @@ npx launchsieve scan https://your-domain.example/ --authorized --pdf</pre>
       </section>
     </main>
     <footer>
-      <a href="#about">About</a><a href="#security">Security</a
-      ><a href="#privacy">Privacy</a><a href="#changes">Changelog</a>
+      <a href="#contact">Contact</a><a href="#terms">Terms</a
+      ><a href="#roadmap">Roadmap</a><a href="#about">About</a
+      ><a href="#security">Security</a><a href="#privacy">Privacy</a
+      ><a href="#changes">Changelog</a>
     </footer>
   </body>
 </html>
