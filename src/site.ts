@@ -259,88 +259,131 @@ export async function crawl(
   return batch;
 }
 export function reportHTML(b: Batch, base?: Batch) {
-  const e = (s: unknown) =>
-    String(s)
+  const esc = (s: unknown) =>
+    String(s ?? "")
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;");
-  const img = (data?: string) =>
-    data && /^[A-Za-z0-9+/]+=*$/.test(data)
-      ? '<img alt="Viewport capture" src="data:image/png;base64,' + data + '">'
+  const date = (t: string) =>
+    Number.isFinite(Date.parse(t))
+      ? new Date(t).toISOString().slice(0, 16).replace("T", " ") + " UTC"
+      : "Date unavailable";
+  const pages = b.pages.map((p) => {
+    const previous = base?.pages.find((q) => q.key === p.key)?.report;
+    return {
+      ...p,
+      findings: p.findings ?? (p.report ? changes(p.report, previous) : []),
+    };
+  });
+  const verified = pages.filter((p) => p.report);
+  const all = pages.flatMap((p) =>
+    p.findings.map((i) => ({ ...i, path: p.path })),
+  );
+  const active = all.filter(
+    (i) => !["Resolved", "Unverified"].includes(i.change) && i.level !== "Info",
+  );
+  const urgent = active.filter((i) =>
+    ["Critical", "High"].includes(i.severity),
+  );
+  const uncertain = all.filter((i) => i.change === "Unverified");
+  const missing =
+    b.missing ??
+    base?.pages
+      .filter((p) => !pages.some((q) => q.key === p.key))
+      .map((p) => p.path) ??
+    [];
+  const partial =
+    b.state !== "Complete" ||
+    verified.length !== b.discovered ||
+    missing.length ||
+    uncertain.length ||
+    !verified.length;
+  const metrics = (items: [string, number][]) =>
+    '<div class="metrics">' +
+    items
+      .map(
+        ([name, count]) =>
+          "<div><strong>" + count + "</strong>" + name + "</div>",
+      )
+      .join("") +
+    "</div>";
+  const image = (s: string | undefined, name: string) =>
+    s && /^[A-Za-z0-9+/]+=*$/.test(s)
+      ? "<figure><figcaption>" +
+        name +
+        '</figcaption><img alt="' +
+        name +
+        '" src="data:image/png;base64,' +
+        s +
+        '"></figure>'
       : "";
-  let body =
-    "<h1>LaunchSieve</h1><h2>" +
-    e(b.target) +
-    "</h2>" +
-    e(b.time) +
-    " · " +
-    e(b.state) +
-    " · " +
-    b.pages.length +
-    " attempted / " +
-    b.discovered +
-    " discovered";
-  if (base)
-    body +=
-      "<p>Compared with " + e(base.target) + " · " + e(base.time) + "</p>";
-  body +=
-    "<p>Coverage is limited to sampled pages. Resolved means no longer observed on the same path. Check changes manually. Load samples include network throttling.</p>";
-  for (const p of b.pages) {
-    const r = p.report,
-      prev = base?.pages.find((x) => x.key === p.key)?.report;
-    body += "<h2>" + e(p.path) + "</h2>";
-    if (!r) {
-      body +=
-        "<p>Not verified. Check HTTPS, DNS, site access and browser installation.</p>";
-      continue;
-    }
-    body +=
-      "<p>HTTP " +
-      e(r.chain.join(" → ")) +
-      " · " +
-      e(r.browser) +
-      " · TLS expiry " +
-      e(r.expires || "unavailable") +
-      " · " +
-      r.blocked +
-      " blocked · external scripts " +
-      e(r.scripts.join(", ") || "none detected") +
-      "</p>";
-    if (base && !prev) body += "<p>No matching baseline path</p>";
-    for (const i of p.findings ?? changes(r, prev))
-      body +=
-        "<article><b>" +
-        e([i.change, i.severity, i.group, i.device].join(" · ")) +
-        "</b><h3>" +
-        e(i.title) +
-        "</h3>" +
-        e(i.cause) +
-        "<br><b>Recommendation</b> " +
-        e(i.fix) +
-        "</article>";
-    for (const l of r.links)
-      body += "<div>" + e(l.path) + " · " + e(l.chain.join(" → ")) + "</div>";
-    for (const v of r.views)
-      body +=
-        "<h3>" +
-        e(v.device) +
-        " · " +
-        (v.oldMs != null ? e(v.oldMs) + " → " : "") +
-        e(v.ms) +
-        " ms " +
-        (v.delta
-          ? " · " +
-            e(v.delta.percent) +
-            "% changed · before / current / difference"
-          : "") +
-        "</h3>" +
-        img(v.previous) +
-        img(v.image) +
-        img(v.delta?.image);
-  }
-  for (const p of base?.pages || [])
-    if (!b.pages.some((x) => x.key === p.key))
-      body += "<p>Not revisited · " + e(p.path) + "</p>";
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';img-src data:"><title>LaunchSieve report</title><style>body{font:16px/1.5 system-ui;color:#182846;max-width:1050px;margin:4% auto;padding:16px;overflow-wrap:anywhere}article{border-top:1px solid #ccd6e5;padding:12px 0;break-inside:avoid}b{color:#006455}h3{margin:6px 0}img{max-width:31%;vertical-align:top;margin:1%}h2{margin-top:32px}</style><body>${body}</body></html>`;
+  const shots = (r: Report) => {
+    if (!r.views.some((v) => v.image))
+      return "<p>Screenshot evidence unavailable for this run.</p>";
+    if (r.views.some((v) => v.previous))
+      return r.views
+        .map(
+          (v) =>
+            `<div class="shots"><h3>${esc(v.device)} · ${v.delta ? esc(v.delta.percent) + "% pixels changed" : "No pixel comparison"}</h3><div class="gallery">${image(v.previous, "Before")}${image(v.image, "Current")}${image(v.delta?.image, "Pixel difference")}</div></div>`,
+        )
+        .join("");
+    return (
+      '<div class="gallery single">' +
+      r.views
+        .map((v) =>
+          image(v.image, esc(v.device) + " · " + v.width + " × " + v.height),
+        )
+        .join("") +
+      "</div>"
+    );
+  };
+  const headline = urgent.length
+    ? "Investigate high-priority findings"
+    : partial
+      ? "Review coverage gaps"
+      : active.length
+        ? "Review the flagged items"
+        : "No actionable findings in this sample";
+  const next = urgent[0] ?? active[0];
+  const heading = b.base ? "Deployment comparison" : "Website quality review";
+  const body = `<header><b>◈ &nbsp; LaunchSieve</b><span>${date(b.time)}</span></header>
+ <main><small>01 &nbsp; / &nbsp; SUMMARY</small><h1>${heading}</h1><p class="target">${esc(b.target)}</p>
+ ${b.base ? "<p>Baseline · " + esc(b.baselineTarget || base?.target || "Unavailable") + (base ? " · " + date(base.time) : "") + "</p>" : ""}
+ ${metrics([
+   ["Pages rendered", verified.length],
+   ["High or critical", urgent.length],
+   ["Other actions", active.length - urgent.length],
+   ["Unverified findings", uncertain.length],
+ ])}
+ <aside><h2>${headline}</h2>${next ? esc(next.path) + " · " + esc(next.title) + "<br>" + esc(next.fix) : partial ? "Check incomplete or unmatched routes before deciding whether to release." : "Manually check navigation, forms and the main user journey before release."}</aside>
+ ${b.base ? metrics(["New", "Changed", "Existing", "Resolved"].map((name) => [name, all.filter((i) => i.change === name && i.level !== "Info").length])) : ""}
+ <h2>Coverage</h2><p>${esc(b.state)} · ${pages.length} attempted / ${b.discovered} discovered · limit ${b.limit} · ${pages.reduce((n, p) => n + (p.report?.blocked ?? 0), 0)} requests blocked by policy</p>
+ ${missing.length ? "<p>Not revisited · " + missing.map(esc).join(", ") + "</p>" : ""}
+ <p class="note">Automated, anonymous Chromium checks on sampled routes only. Timing includes request throttling. Dynamic resources, third-party content and authenticated flows may be absent. The results do not certify security, accessibility or release readiness.</p>
+ ${pages
+   .map((p, n) => {
+     const r = p.report;
+     if (!r)
+       return (
+         "<section><h2>" +
+         esc(p.path) +
+         "</h2>Unverified. Review DNS, permissions, certificate and response size.</section>"
+       );
+     return `<section><small>${String(n + 2).padStart(2, "0")} &nbsp; / &nbsp; PAGE EVIDENCE</small><h2>${esc(p.path)} &nbsp; · &nbsp; HTTP ${esc(r.chain.join(" → "))}</h2>
+ ${b.base && !p.matched ? "<p>Baseline path not matched. These observations are not confirmed regressions.</p>" : ""}
+ <table><tbody>${r.views.map((v) => "<tr><th>" + esc(v.device) + "</th><td>" + v.width + " × " + v.height + "</td><td>" + (v.oldMs != null ? v.oldMs + " → " : "") + v.ms + " ms load</td><td>" + v.overflow + " px overflow</td></tr>").join("")}</tbody></table>
+ <p class="note">Chromium ${esc(r.browser)} · TLS expiry ${esc(r.expires || "unavailable")} · ${r.links.length} internal link responses · ${r.blocked} blocked requests</p>
+ ${r.scripts.length ? "<p>Third-party script hosts · " + r.scripts.map(esc).join(", ") + "</p>" : ""}
+ ${shots(r)}
+ ${p.findings.map((i) => `<article><b>${esc([i.change, i.severity, i.group, i.device].join(" · "))}</b><h3>${esc(i.title)}</h3>${i.change === "Changed" ? "Previously · " + esc(i.previous) + "<br>" : ""}${esc(i.cause)}<p><b>${i.change === "Resolved" ? "Previous recommendation" : "Recommended action"}</b> &nbsp;${esc(i.fix)}</p></article>`).join("")}
+ ${r.links.length ? "<h3>Link checks · HEAD</h3>" + r.links.map((l) => "<div>" + esc(l.path) + " · " + esc(l.chain.join(" → ")) + "</div>").join("") : ""}</section>`;
+   })
+   .join("")}
+ <footer>LaunchSieve &nbsp; / &nbsp; Automated QA &nbsp; · &nbsp; Review screenshots and paths before sharing.</footer></main>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';img-src data:"><title>LaunchSieve report</title><style>
+ *{box-sizing:border-box}body{font:15px/1.48 system-ui,sans-serif;color:#162d40;max-width:940px;margin:auto;overflow-wrap:anywhere}header{display:flex;align-items:center;justify-content:space-between;background:#10283c;color:#eaf5fa;padding:18px 4%;gap:12px}header b{color:#89f2cb;font-size:21px}header span,small,footer,.note{font-size:13px}small,b{font-weight:700;color:#006753}small{letter-spacing:1.5px}main{padding:22px 4%}h1,h2,h3,p{margin:5px 0 10px;line-height:1.35}h1{font-size:32px;letter-spacing:-1px}h2{font-size:19px}h3{font-size:16px}.target{font-size:18px}.metrics,.gallery{display:grid;gap:12px;margin:16px 0}.metrics{grid-template-columns:repeat(4,1fr)}.metrics div{padding:12px;background:#edf3f6;border-radius:8px;font-size:13px}.metrics strong{display:block;font-size:24px}aside{background:#e2f6ef;border-left:4px solid #008466;padding:13px 18px;margin:14px 0}aside h2{margin-top:0}.note,footer{color:#4c6374}section,article,footer{border-top:1px solid #c8d7df;margin-top:18px;padding-top:14px}section{break-inside:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:8px 6px;background:#f3f7f9;border-bottom:2px solid white}figure{margin:0}figcaption{font-size:12px;color:#4c6374;margin-bottom:6px}img{display:block;width:100%;border:1px solid #d3e1ea}.gallery{grid-template-columns:repeat(3,minmax(0,1fr))}.single{grid-template-columns:2.8fr 1fr}.gallery img{max-height:320px;object-fit:contain;object-position:top left}article,aside,.gallery,figure,.metrics,table,.shots{break-inside:avoid}h2,h3,small{break-after:avoid}
+ @media screen and (max-width:600px){.metrics{grid-template-columns:1fr 1fr}.gallery{grid-template-columns:1fr}img{max-width:100%;width:auto}header{flex-wrap:wrap}table{font-size:12px}}
+ @media print{@page{size:A4;margin:13mm}body{font-size:10pt}main{padding:14px 0}header{padding:12px 18px}.metrics{margin:10px 0}h1{font-size:24px}.gallery img{max-height:270px}section{margin-top:12px;padding-top:10px}section+section{break-before:page}}
+ </style><body>${body}</body></html>`;
 }
