@@ -292,6 +292,9 @@ async function visual(button) {
     '<button id="close">Close</button><h2>' +
     esc(device) +
     ' evidence</h2><div id="images">Loading captures…</div>';
+  modal.onclose = () => {
+    if (!modal.open) modal.replaceChildren();
+  };
   modal.showModal();
   $("#close").onclick = () => modal.close();
   const container = $("#images");
@@ -317,6 +320,40 @@ async function visual(button) {
       figure.append(image);
       container.append(figure);
     }
+    if (!data.before || !data.current) return;
+    const [before, current, difference] = container.querySelectorAll("figure");
+    const toolbar = document.createElement("div");
+    toolbar.className = "actions reviewModes";
+    toolbar.innerHTML =
+      '<button data-mode="grid">Side by side</button><button data-mode="split">Before / after</button>' +
+      (difference ? '<button data-mode="diff">Difference</button>' : "");
+    const control = document.createElement("div");
+    control.className = "wipeControl";
+    control.innerHTML =
+      '<label>Before <output>50%</output> · Current<input aria-label="Before image width" type="range" min="0" max="100" value="50"></label>';
+    container.before(toolbar, control);
+    const range = control.querySelector("input");
+    function slide() {
+      container.style.setProperty("--split", range.value + "%");
+      control.querySelector("output").textContent = range.value + "%";
+      range.setAttribute(
+        "aria-valuetext",
+        range.value + "% before, " + (100 - Number(range.value)) + "% current",
+      );
+    }
+    range.oninput = slide;
+    slide();
+    function mode(view) {
+      container.dataset.view = view;
+      for (const b of toolbar.children)
+        b.setAttribute("aria-pressed", String(b.dataset.mode === view));
+      control.hidden = view !== "split";
+      before.hidden = current.hidden = view === "diff";
+      if (difference) difference.hidden = view === "split";
+      if (view === "split") range.focus();
+    }
+    for (const b of toolbar.children) b.onclick = () => mode(b.dataset.mode);
+    mode("grid");
   } catch (e) {
     container.textContent = e.message;
   }

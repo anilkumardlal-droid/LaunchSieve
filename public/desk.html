@@ -487,6 +487,67 @@
         grid-template-columns: 1fr;
       }
     }
+    .reviewModes button[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--panel);
+    }
+    .wipeControl label {
+      margin: 12px auto 0;
+      max-width: 960px;
+      text-align: center;
+    }
+    .wipeControl input[type="range"] {
+      display: block;
+      width: 100%;
+      padding: 0;
+      accent-color: var(--accent);
+      height: 34px;
+      cursor: ew-resize;
+    }
+    #images[data-view="split"],
+    #images[data-view="diff"] {
+      display: block;
+      position: relative;
+      margin: 12px auto;
+      width: fit-content;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    #images[data-view="split"] figure,
+    #images[data-view="diff"] figure {
+      font-size: 0;
+    }
+    #images[data-view="split"] img,
+    #images[data-view="diff"] img {
+      max-height: 56vh;
+      width: auto;
+      max-width: 100%;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+    }
+    #images[data-view="split"] figure:first-child {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 calc(100% - var(--split)) 0 0);
+      z-index: 1;
+    }
+    #images[data-view="split"] figure:first-child img {
+      width: 100%;
+      height: 100%;
+    }
+    #images[data-view="split"]::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--split);
+      width: 2px;
+      background: white;
+      box-shadow: 0 0 0 1px #15304c;
+      z-index: 2;
+      pointer-events: none;
+    }
   </style>
   <aside>
     <strong
