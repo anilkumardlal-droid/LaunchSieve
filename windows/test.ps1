@@ -1,11 +1,20 @@
 $ErrorActionPreference='Stop'
 $win=$PSScriptRoot
 $exe=Get-Item "$win/out/*-Setup.exe"
+$manifest=(Get-Content "$win/out/SHA256SUMS.txt" -Raw).Trim()
+$actual=(Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($manifest -cne "$actual  $($exe.Name)") {throw 'Installer integrity check failed'}
+Write-Host "Verified installer $actual ($($exe.Length) bytes). Signature status: $((Get-AuthenticodeSignature $exe.FullName).Status)"
 $dest=Join-Path $env:LOCALAPPDATA 'Programs\LaunchSieve Preview'
 if(Test-Path $dest){throw 'Requires a clean runner'}
 Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,OSArchitecture | Format-List
 $install=Start-Process $exe.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru -Wait
 if($install.ExitCode){throw "Install failed $($install.ExitCode)"}
+$repair=Start-Process $exe.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru -Wait
+if($repair.ExitCode){throw "Repair failed $($repair.ExitCode)"}
+foreach($bin in @("node.exe","browser/chrome.exe","desktop.mjs","build/engine.js")){
+ if((Get-FileHash "$dest/$bin").Hash -ne (Get-FileHash "$win/payload/$bin").Hash){throw "Mismatched payload $bin"}
+}
 $shortcuts=@([Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('Programs')) | ForEach-Object {Join-Path $_ 'LaunchSieve Preview.lnk'}
 $shell=New-Object -ComObject WScript.Shell
 foreach($file in $shortcuts){

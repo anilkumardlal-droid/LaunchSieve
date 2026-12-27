@@ -1,7 +1,7 @@
 [Setup]
 AppId=LaunchSieve.Desktop.Preview
 AppName=LaunchSieve Preview
-AppVersion=1.1.0-alpha.2
+AppVersion=1.1.0-alpha.3
 AppPublisher=LaunchSieve contributors
 AppPublisherURL=https://launchsieve.pages.dev/
 SetupArchitecture=x64
@@ -10,8 +10,8 @@ PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Programs\LaunchSieve Preview
 DisableProgramGroupPage=yes
 OutputDir=out
-OutputBaseFilename=LaunchSieve-1.1.0-alpha.2-x64-Setup
-Compression=lzma2/fast
+OutputBaseFilename=LaunchSieve-1.1.0-alpha.3-x64-Setup
+Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\node.exe
