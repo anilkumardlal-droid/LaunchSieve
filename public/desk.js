@@ -31,6 +31,10 @@ let rows = [],
   lastStep = "";
 function theme() {
   document.body.classList.toggle("dark", localStorage.theme === "dark");
+  $("#mode").setAttribute(
+    "aria-pressed",
+    String(document.body.classList.contains("dark")),
+  );
   $("#mode").innerHTML = icon("M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z");
 }
 theme();
@@ -81,7 +85,8 @@ const panel = (r) =>
   (page === "Reports"
     ? downloads(r.id)
     : page === "History"
-      ? button("delete", r.id, "Delete")
+      ? (r.diagnostics ? button("diagnostics", r.id, "Diagnostics") : "") +
+        button("delete", r.id, "Delete")
       : "") +
   "</div></article>";
 const fields = () =>
@@ -167,7 +172,7 @@ function show(n, id = "") {
                 .map(
                   (r) =>
                     '<option value="' +
-                    r.id +
+                    esc(r.id) +
                     '" ' +
                     (r === prev ? "selected" : "") +
                     ">" +
@@ -183,7 +188,7 @@ function show(n, id = "") {
           esc(prev && !prev.target.includes("[") ? prev.target : "") +
           '"></label>' +
           fields() +
-          '<p>For low-memory devices, start with 3 pages and turn off screenshots. Reports stop at 35 MB. Public HTTPS only. No query, fragment or credentials. Same-origin links and sitemap entries may be requested. Avoid sensitive paths and pages with side effects.</p><label><input name="authorized" type="checkbox" required> I am authorized to check this site and its read-only pages.</label><button class="primary">' +
+          '<p>For low-memory mode, turn off screenshots and start with 3 pages. This also limits renderer resources. Reports stop at 35 MB. Public HTTPS only. No query, fragment or credentials. Same-origin links and sitemap entries may be requested. Avoid sensitive paths and pages with side effects.</p><details><summary>Optional public JSON access</summary><label>Exact HTTPS URL<input type="url" name="api" autocomplete="off"></label><label><input type="checkbox" name="apiConsent"> I have permission for this anonymous read-only endpoint. Its public data may appear in screenshots. No secrets, queries or redirects. Cross-origin responses must allow public CORS.</label></details><label><input name="authorized" type="checkbox" required> I am authorized to check this site and its read-only pages.</label><button class="primary">' +
           (compare ? "Scan and compare" : "Start scan") +
           "</button></form>";
   }
@@ -223,7 +228,8 @@ async function result(id) {
   screenEl.innerHTML = `
   <div class="row"><div><small>REPORT / ${date(r.time)}</small><h1>${r.base ? "Deployment changes" : "Scan report"}</h1></div><div class="actions">${downloads(id)}</div></div>
   <section class="compareHead"><div class="pair">${r.base ? "<div><small>BEFORE</small><h3>" + esc(baseline || "Baseline unavailable") + "</h3></div>" : ""}<div><small>${r.base ? "AFTER" : "WEBSITE"}</small><h3>${esc(r.target)}</h3></div></div>
-  <div class="row"><span>${esc(r.state)} · ${r.pages.length} attempted / ${r.discovered} discovered · ${r.pages.filter((p) => !p.status).length} unverified</span><div class="actions">${button("again", id, "Rescan")}${button("compare", id, "Compare")}</div></div></section>
+  <div class="row"><span>${esc(r.state)} · ${r.pages.length} attempted / ${esc(r.discovered)} discovered · ${r.pages.filter((p) => !p.status).length} unverified</span><div class="actions">${button("again", id, "Rescan")}${button("compare", id, "Compare")}</div></div></section>
+  <p>Failed: ${r.pages.filter((p) => p.coverage === "Failed").length} · Skipped routes: ${Math.max(0, r.discovered - r.pages.length)} · Unverified: ${r.pages.filter((p) => p.coverage === "Unverified").length}</p>
   ${r.base ? '<div class="deltaCards">' + compareLabels.map((c) => '<button data-change="' + c + '"><b>' + all.filter((i) => i.change === c).length + "</b>" + c + "</button>").join("") + "</div><p>Resolved means no longer observed. Unmatched routes are excluded from the new issue count.</p>" : ""}
   ${r.missing?.length ? "<details><summary>Not revisited · " + r.missing.length + "</summary>" + r.missing.map(esc).join("<br>") + "</details>" : ""}
   <div class="filters"><input id="filter" aria-label="Filter findings" type="search" placeholder="Search issues, paths and fixes"><select aria-label="Change" id="change"><option value="">All changes</option>${options(compareLabels)}</select><select id="area" aria-label="Category"><option value="">All categories</option>${options([...new Set(all.map(category))].sort())}</select></div>
@@ -233,12 +239,12 @@ async function result(id) {
       (
         p,
         j,
-      ) => `<article><div class="row"><h2>${esc(p.path)}</h2><em>${p.status ? "HTTP " + esc(p.chain.join(" → ")) : "Unverified"}</em></div>
+      ) => `<article><div class="row"><h2>${esc(p.path)}</h2><em>${esc(p.coverage)} · ${p.status ? "HTTP " + esc(p.chain.join(" → ")) : "Unverified"}</em></div>
   ${
     p.status
       ? `
-  <p>${r.base && !p.matched ? "No matching baseline · " : ""}${p.blocked} requests blocked · TLS expiry ${esc(p.expires || "unavailable")}</p>
-  <div class="viewgrid">${p.views.map((v) => `<div><strong>${esc(v.device)}</strong><p>${v.old != null ? v.old + " → " : ""}${v.ms} ms ${v.percent != null ? " · " + v.percent + "% pixels changed" : ""}</p>${v.image ? button("visual", j + ":" + v.device, v.percent != null ? "Inspect difference" : "View screenshot") : "Capture disabled"}</div>`).join("")}</div>
+  <p>${r.base && !p.matched ? "No matching baseline · " : ""}${esc(p.blocked)} requests blocked · TLS expiry ${esc(p.expires || "unavailable")}</p>
+  <div class="viewgrid">${p.views.map((v) => `<div><strong>${esc(v.device)}</strong><p>${v.old != null ? esc(v.old) + " → " : ""}${esc(v.ms)} ms ${v.percent != null ? " · " + esc(v.percent) + "% pixels changed" : ""}</p>${v.image ? button("visual", j + ":" + v.device, v.percent != null ? "Inspect difference" : "View screenshot") : "Capture disabled"}</div>`).join("")}</div>
   <details><summary>Link responses (${p.links.length}) and external scripts (${p.scripts.length})</summary>${p.links.map((l) => "<p>" + esc(l.path) + " · " + esc(l.chain.join(" → ")) + "</p>").join("")}${p.scripts.map(esc).join("<br>")}</details>`
       : "<p>Could not check this route. Verify access, DNS, response size and HTTPS.</p>"
   }
@@ -365,6 +371,7 @@ document.onsubmit = async (e) => {
   d.limit = Number(d.limit);
   d.images = !!d.images;
   d.authorized = !!d.authorized;
+  d.apiConsent = !!d.apiConsent;
   if (f.id === "settings") {
     localStorage.pages = d.limit;
     localStorage.images = d.images ? "on" : "off";
@@ -372,6 +379,10 @@ document.onsubmit = async (e) => {
     return;
   }
   try {
+    if (d.api && !d.apiConsent)
+      throw Error(
+        "Open Optional public JSON access and confirm permission, or remove the endpoint.",
+      );
     if (busy) throw Error("A scan is already running.");
     await api("start", d);
     busy = true;
@@ -410,6 +421,20 @@ document.onclick = async (e) => {
       } catch {
         b.textContent = "Selected — copy manually";
       }
+      return;
+    }
+    if (d.diagnostics) {
+      const v = rows.find((x) => x.id === d.diagnostics)?.diagnostics;
+      const json = { schema: 1 };
+      for (const k of ["durationMs", "attempted", "failed", "blocked"])
+        if (Number.isSafeInteger(v?.[k]) && v[k] >= 0) json[k] = v[k];
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(json)], { type: "application/json" }),
+      );
+      a.download = "LaunchSieve-diagnostics.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       return;
     }
     if (d.visual) await visual(b);

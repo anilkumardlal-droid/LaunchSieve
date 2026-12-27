@@ -32,6 +32,28 @@ $("#theme").innerHTML = icon("theme");
 $("#theme").onclick = () => document.documentElement.classList.toggle("dark");
 $("#load").insertAdjacentHTML("afterbegin", icon("load"));
 $("#load").onclick = () => $("#files").click();
+function safeCapture(s) {
+  if (s === undefined || s === "") return true;
+  if (
+    typeof s !== "string" ||
+    s.length > 9000000 ||
+    !/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(s)
+  )
+    return false;
+  const bytes = Uint8Array.from(atob(s.slice(0, 44)), (x) => x.charCodeAt(0)),
+    d = new DataView(bytes.buffer);
+  return (
+    bytes.length >= 29 &&
+    d.getUint32(8) === 13 &&
+    d.getUint32(12) === 0x49484452 &&
+    d.getUint32(16) > 0 &&
+    d.getUint32(16) <= 1920 &&
+    d.getUint32(20) > 0 &&
+    d.getUint32(20) <= 1080 &&
+    bytes[24] === 8 &&
+    !bytes[28]
+  );
+}
 function accept(r) {
   if (
     !r ||
@@ -41,14 +63,53 @@ function accept(r) {
     !r.views.every((v) => v && typeof v.device === "string") ||
     ![r.issues, r.links, r.scripts, r.chain].every(Array.isArray) ||
     r.issues.length > 200 ||
+    r.links.length > 20 ||
+    r.chain.length > 7 ||
+    r.scripts.length > 100 ||
+    !r.views.every(
+      (v) =>
+        Number.isFinite(v.ms) &&
+        [v.image, v.previous, v.delta?.image].every(safeCapture),
+    ) ||
+    !r.chain.every(Number.isInteger) ||
+    r.scripts.some((s) => typeof s !== "string") ||
+    r.issues.some(
+      (i) =>
+        !i ||
+        ![i.group, i.device, i.title, i.fix].every(
+          (s) => typeof s === "string" && s.length <= 4096,
+        ),
+    ) ||
     r.issues.some((x) => !x || !levels.includes(x.level)) ||
-    r.links.some((x) => !Array.isArray(x?.chain)) ||
+    r.links.some(
+      (x) =>
+        !Array.isArray(x?.chain) ||
+        x.chain.length > 7 ||
+        !x.chain.every(Number.isInteger),
+    ) ||
     typeof r.target !== "string" ||
     !Number.isFinite(Date.parse(r.time))
   )
     throw Error();
   runs.unshift(r);
   runs.splice(12);
+  while (
+    runs.length > 1 &&
+    runs.reduce(
+      (n, x) =>
+        n +
+        x.views.reduce(
+          (sum, v) =>
+            sum +
+            (v.image?.length || 0) +
+            (v.previous?.length || 0) +
+            (v.delta?.image?.length || 0),
+          0,
+        ),
+      0,
+    ) > 60000000
+  )
+    runs.pop();
   selected = 0;
   tab = 0;
   render();
