@@ -8,7 +8,9 @@ npm prune --omit=dev --ignore-scripts
 if ($LASTEXITCODE) { throw 'Production dependency preparation failed' }
 Copy-Item -Recurse build,node_modules,package.json,LICENSE,NOTICE.md,SECURITY.md,windows/desktop.mjs $payload
 $node = (Get-Command node.exe).Source
+if ((Get-AuthenticodeSignature $node).Status -ne 'Valid') {throw 'Runtime signature rejected'}
 Copy-Item $node $payload
+Copy-Item npm.cdx.json $payload
 $version = node -p process.version
 Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile "$payload/node-LICENSE.txt"
 # Pinned contributor build and upstream SHA256 from
@@ -43,6 +45,8 @@ if($LASTEXITCODE){throw "Browser credit check failed"}
 if ($LASTEXITCODE) {throw 'Compilation failed'}
 
 $exe = Get-Item "$win/out/*-Setup.exe"
+Copy-Item npm.cdx.json "$win/out"
+Copy-Item "$payload/Browser-source.txt" "$win/out"
 $bytes = [IO.File]::ReadAllBytes($exe.FullName)
 if ([BitConverter]::ToUInt16($bytes,([BitConverter]::ToInt32($bytes,60)+4)) -ne 0x8664) {throw 'Installer is not AMD64'}
 $bytes = $null

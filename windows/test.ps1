@@ -40,3 +40,21 @@ foreach($file in $shortcuts+@("$dest/node.exe","$dest/browser/chrome.exe","$dest
  if(Test-Path $file){throw "Uninstall left $file"}
 }
 Write-Host 'Install, packaged runtime, browser, reports, shutdown and uninstall verified'
+
+# Verify the released installer before executing it on this clean runner.
+$old=Join-Path $env:RUNNER_TEMP 'LaunchSieve-alpha2.exe'
+curl.exe -fsSL --retry 2 'https://github.com/anilkumardlal-droid/LaunchSieve/releases/download/v1.1.0-alpha.2/LaunchSieve-1.1.0-alpha.2-x64-Setup.exe' -o $old
+if($LASTEXITCODE -or (Get-FileHash $old).Hash -ne '623214caddbcb76ee343aa07e2328f6cf0952520902bd2d39b47e15cc4694741'){throw 'Preview download mismatch'}
+$history=Join-Path $env:USERPROFILE '.launchsieve/runs'
+New-Item -ItemType Directory -Force -Path $history | Out-Null
+$marker=Join-Path $history ([guid]::NewGuid().ToString()+'.txt')
+Set-Content $marker 'retention-check'
+foreach($installer in @($old,$exe.FullName)){
+ $process=Start-Process $installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -PassThru -Wait
+ if($process.ExitCode){throw 'Upgrade failed'}
+}
+if((Get-FileHash "$dest/build/engine.js").Hash -ne (Get-FileHash "$win/payload/build/engine.js").Hash){throw 'Stale upgraded engine'}
+$un=Get-Item "$dest/unins*.exe"
+$removed=Start-Process $un.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+if($removed.ExitCode -or (Test-Path "$dest/node.exe") -or (Get-Content $marker) -ne 'retention-check'){throw 'Upgrade uninstall or data retention failed'}
+Write-Host 'Verified alpha 2 upgrade, engine replacement, uninstall and user marker retention'
