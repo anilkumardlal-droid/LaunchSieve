@@ -1,6 +1,8 @@
 # LaunchSieve — Test Before You Launch.
 
-Open Source Deployment QA & Regression Testing Software · [Website](https://launchsieve.pages.dev/)
+**Feature freeze** · No public beta. [Testing guide and known issues](https://github.com/anilkumardlal-droid/LaunchSieve/blob/workbench-1.1/docs/beta.md) · [Report privately](https://github.com/anilkumardlal-droid/LaunchSieve/security/advisories/new).
+
+Local-first Open Source Deployment QA & Regression Testing Software · [Website](https://launchsieve.pages.dev/)
 
 | Channel | What you get |
 | --- | --- |
@@ -77,4 +79,3 @@ CI tests a local fixture on pushes and pull requests. A v-prefixed tag creates a
 ## Limits
 
 One page, two Chromium viewports, same-origin assets and up to 20 internal HEAD checks. No login, signup or form submission, persistence service, vulnerability testing, cross-browser suite or full-site crawl. JS applications depending on third parties or API calls may render incompletely. See docs/architecture.md for comparison rules and coverage. Open SECURITY.md before handling reports.
-
