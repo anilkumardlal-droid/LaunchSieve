@@ -156,7 +156,39 @@ test(
         (i) => i.naturalWidth > 0,
       ),
     );
+    await click('[data-mode="split"]');
+    const range = p.getByRole("slider");
+    await range.press("ArrowRight");
+    assert.equal(await range.inputValue(), "51");
+    for (const width of [320, 1440]) {
+      await p.setViewportSize({ width, height: 830 });
+      const images = p.locator("dialog img:visible");
+      assert.equal(await images.count(), 2);
+      const [a, b] = await Promise.all([
+        images.first().boundingBox(),
+        images.last().boundingBox(),
+      ]);
+      assert.ok(
+        Math.abs(a.width - b.width) < 1 &&
+          Math.abs(a.height - b.height) < 1 &&
+          a.width > 0,
+      );
+      assert.ok(
+        await p
+          .locator("dialog")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      );
+    }
+    await range.press("Home");
+    assert.equal(await range.inputValue(), "0");
+    await range.press("End");
+    assert.equal(await range.inputValue(), "100");
+    await click('[data-mode="diff"]');
+    assert.equal(await p.locator("dialog img:visible").count(), 1);
+    await click('[data-mode="grid"]');
+    assert.equal(await p.locator("dialog img:visible").count(), 3);
     await click("#close");
+    await p.locator("dialog img").first().waitFor({ state: "detached" });
     await p.selectOption("#area", "Security");
     await click('[data-change="New"]');
     assert.match(await p.innerText("main"), /Missing x-content-type-options/);
@@ -225,4 +257,35 @@ test("Count changes and unverified links are not reported as fixes", () => {
     ["Changed", "Unverified"],
   );
   assert.ok(rows.every((x) => x.cause));
+});
+
+test("failed page status changes and missing measurement are not fixes", () => {
+  const issue = {
+    group: "HTTP",
+    level: "Error",
+    device: "Site",
+    title: "Page returned 404",
+  };
+  const old = {
+    issues: [
+      issue,
+      {
+        ...issue,
+        group: "Performance",
+        device: "Mobile",
+        title: "Load exceeded 3 s",
+      },
+    ],
+  };
+  assert.equal(
+    changes(
+      { status: 500, issues: [{ ...issue, title: "Page returned 500" }] },
+      old,
+    )[0].change,
+    "Changed",
+  );
+  assert.equal(
+    changes({ status: 200, issues: [], views: [] }, old)[1].change,
+    "Unverified",
+  );
 });
