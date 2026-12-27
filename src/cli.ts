@@ -53,6 +53,12 @@ async function main() {
     return;
   }
   if (!url || !v.authorized) throw Error("URL and --authorized required");
+  for (const file of [v.config, v.workflow, v.baseline]) {
+    if (!file) continue;
+    const info = await stat(file);
+    if (!info.isFile() || info.size > (file === v.baseline ? 40e6 : 16384))
+      throw Error("Unsupported input");
+  }
   const cfg = v.config ? JSON.parse(await readFile(v.config, "utf8")) : {};
   if (
     Object.keys(cfg).some(

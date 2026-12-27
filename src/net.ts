@@ -39,22 +39,32 @@ export type Result = {
   body: Buffer;
   expires?: string;
 };
-export async function transport(url: URL, local: boolean) {
-  const host = url.hostname.replace(/^\[|\]$/g, "");
-  const answers = await lookup(host, { all: true });
+// Pin the exact address once per transport. A later page must pass a fresh check.
+export function pin(
+  answers: { address: string; family: number }[],
+  local = false,
+) {
   if (
     !answers.length ||
-    (!local && answers.some((a) => !publicIP(a.address))) ||
-    (local && host !== "127.0.0.1")
+    answers.some((a) =>
+      local ? a.address !== "127.0.0.1" : !publicIP(a.address),
+    )
   )
     throw Error("Blocked address");
-  const addr = answers[0];
+  return Object.freeze({ ...answers[0] });
+}
+export async function transport(url: URL, local: boolean) {
+  validate(url.href, local);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const answers = await lookup(host, { all: true });
+  const addr = pin(answers, local);
+  const origin = url.origin;
   let count = 0,
     total = 0,
     next = 0;
   function request(u: URL, method = "GET"): Promise<Result> {
     if (
-      u.origin !== url.origin ||
+      u.origin !== origin ||
       !eligible(u) ||
       u.username ||
       u.password ||
@@ -83,6 +93,14 @@ export async function transport(url: URL, local: boolean) {
             res.socket instanceof TLSSocket
               ? res.socket.getPeerCertificate().valid_to
               : undefined;
+          if (
+            res.headers["content-encoding"] &&
+            res.headers["content-encoding"] !== "identity"
+          ) {
+            res.destroy();
+            reject(Error("Unsupported encoded response"));
+            return;
+          }
           res.on("data", (b: Buffer) => {
             total += b.length;
             n += b.length;
@@ -110,10 +128,11 @@ export async function transport(url: URL, local: boolean) {
   let scheduled = 0;
   function get(u: URL, method = "GET") {
     if (++scheduled > 110 || total >= 24e6) throw Error("Budget exhausted");
+    const target = new URL(u.href);
     const work = queue.then(async () => {
       await sleep(Math.max(0, next - Date.now()));
       next = Date.now() + 150;
-      return request(u, method);
+      return request(target, method);
     });
     queue = work.then(
       () => {},
@@ -145,6 +164,7 @@ export function eligible(u: URL) {
     return false;
   }
   return (
+    !/[\x00-\x1f\x7f\\]/.test(path) &&
     !u.username &&
     !u.password &&
     !u.search &&

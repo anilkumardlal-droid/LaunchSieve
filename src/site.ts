@@ -23,6 +23,21 @@ export type Batch = {
   baselineTarget?: string;
   missing?: string[];
 };
+export function coverage(r?: Report) {
+  if (!r || r.status >= 400 || r.status < 200) return "Failed";
+  if (
+    r.status >= 300 ||
+    r.blocked ||
+    r.issues.length >= 150 ||
+    r.issues.some((i) =>
+      /incomplete|limit reached|unverified|not observed|resource failure|unavailable|unreadable/i.test(
+        i.title,
+      ),
+    )
+  )
+    return "Unverified";
+  return "Checked";
+}
 export function severity(i: Finding) {
   if (i.level === "Info") return "Informational";
   if (i.level === "Error")
@@ -123,7 +138,26 @@ export function changes(curr: Report, old?: Report) {
     for (const i of old.issues.filter(intrinsic)) {
       if (after.has(identity(i))) continue;
       const uncertain =
-        curr.status >= 400 ||
+        curr.status < 200 ||
+        curr.status >= 300 ||
+        old.apiId !== curr.apiId ||
+        ([
+          "Runtime",
+          "Images",
+          "Readiness",
+          "Layout",
+          "Accessibility",
+          "Performance",
+          "SEO",
+          "Workflow",
+        ].includes(i.group) &&
+          (curr.blocked > 0 ||
+            curr.issues.some((j) =>
+              /resource failure|Approved endpoint not observed|uncaught JavaScript/.test(
+                j.title,
+              ),
+            ))) ||
+        (i.group === "Links" && /\[(id|private)\]/.test(i.title)) ||
         (i.group === "Workflow" &&
           (!old.workflowId ||
             old.workflowId !== curr.workflowId ||
@@ -151,7 +185,10 @@ export function changes(curr: Report, old?: Report) {
         ) ||
         (i.group === "Links" &&
           !curr.links.some(
-            (l) => i.title.endsWith(" · " + l.path) && l.status < 400,
+            (l) =>
+              i.title.endsWith(" · " + l.path) &&
+              l.status >= 200 &&
+              l.status < 300,
           )) ||
         i.group === "Scope" ||
         i.level === "Info" ||
@@ -175,6 +212,8 @@ export async function crawl(
     images: boolean;
     authorized: boolean;
     id: string;
+    api?: string;
+    apiConsent?: boolean;
   },
   progress: (step: string) => void,
   stop: () => boolean,
@@ -253,6 +292,8 @@ export async function crawl(
     try {
       item.report = await scan(href, {
         authorized: true,
+        api: input.api,
+        apiConsent: input.apiConsent,
         local,
         discover,
         progress: tell,
@@ -328,6 +369,7 @@ export function reportHTML(b: Batch, base?: Batch) {
       .map((p) => p.path) ??
     [];
   const partial =
+    pages.some((p) => coverage(p.report) !== "Checked") ||
     b.state !== "Complete" ||
     verified.length !== b.discovered ||
     missing.length ||
@@ -366,7 +408,10 @@ export function reportHTML(b: Batch, base?: Batch) {
       '<div class="gallery single">' +
       r.views
         .map((v) =>
-          image(v.image, esc(v.device) + " · " + v.width + " × " + v.height),
+          image(
+            v.image,
+            esc(v.device) + " · " + esc(v.width) + " × " + esc(v.height),
+          ),
         )
         .join("") +
       "</div>"
@@ -392,7 +437,7 @@ export function reportHTML(b: Batch, base?: Batch) {
  ])}
  <aside><h2>${headline}</h2>${next ? esc(next.path) + " · " + esc(next.title) + "<br>" + esc(next.fix) : partial ? "Check incomplete or unmatched routes before deciding whether to release." : "Manually check navigation, forms and the main user journey before release."}</aside>
  ${b.base ? metrics(["New", "Changed", "Existing", "Resolved"].map((name) => [name, all.filter((i) => i.change === name && i.level !== "Info").length])) : ""}
- <h2>Coverage</h2><p>${esc(b.state)} · ${pages.length} attempted / ${b.discovered} discovered · limit ${b.limit} · ${pages.reduce((n, p) => n + (p.report?.blocked ?? 0), 0)} requests blocked by policy</p>
+ <h2>Coverage</h2><p>${esc(b.state)} · ${pages.length} attempted / ${esc(b.discovered)} discovered · limit ${esc(b.limit)} · ${pages.reduce((n, p) => n + (Number(p.report?.blocked) || 0), 0)} requests blocked by policy</p><p>Failed: ${pages.filter((p) => coverage(p.report) === "Failed").length} · Skipped routes: ${Math.max(0, (b.discovered || 0) - pages.length)} · Unverified: ${pages.filter((p) => coverage(p.report) === "Unverified").length}</p>
  ${missing.length ? "<p>Not revisited · " + missing.map(esc).join(", ") + "</p>" : ""}
  <p class="note">Automated, anonymous Chromium checks on sampled routes only. Timing includes request throttling. Dynamic resources, third-party content and authenticated flows may be absent. The results do not certify security, accessibility or release readiness.</p>
  ${pages
@@ -404,10 +449,10 @@ export function reportHTML(b: Batch, base?: Batch) {
          esc(p.path) +
          "</h2>Unverified. Review DNS, permissions, certificate and response size.</section>"
        );
-     return `<section><small>${String(n + 2).padStart(2, "0")} &nbsp; / &nbsp; PAGE EVIDENCE</small><h2>${esc(p.path)} &nbsp; · &nbsp; HTTP ${esc(r.chain.join(" → "))}</h2>
+     return `<section><small>${String(n + 2).padStart(2, "0")} &nbsp; / &nbsp; PAGE EVIDENCE</small><h2>${esc(p.path)} &nbsp; · ${coverage(r)} &nbsp; HTTP ${esc(r.chain.join(" → "))}</h2>
  ${b.base && !p.matched ? "<p>Baseline path not matched. These observations are not confirmed regressions.</p>" : ""}
- <table><tbody>${r.views.map((v) => "<tr><th>" + esc(v.device) + "</th><td>" + v.width + " × " + v.height + "</td><td>" + (v.oldMs != null ? v.oldMs + " → " : "") + v.ms + " ms load</td><td>" + v.overflow + " px overflow</td></tr>").join("")}</tbody></table>
- <p class="note">Chromium ${esc(r.browser)} · TLS expiry ${esc(r.expires || "unavailable")} · ${r.links.length} internal link responses · ${r.blocked} blocked requests</p>
+ <table><tbody>${r.views.map((v) => "<tr><th>" + esc(v.device) + "</th><td>" + esc(v.width) + " × " + esc(v.height) + "</td><td>" + (v.oldMs != null ? esc(v.oldMs) + " → " : "") + esc(v.ms) + " ms load</td><td>" + esc(v.overflow) + " px overflow</td></tr>").join("")}</tbody></table>
+ <p class="note">Chromium ${esc(r.browser)} · TLS expiry ${esc(r.expires || "unavailable")} · ${r.links.length} internal link responses · ${esc(r.blocked)} blocked requests</p>
  ${r.scripts.length ? "<p>Third-party script hosts · " + r.scripts.map(esc).join(", ") + "</p>" : ""}
  ${shots(r)}
  ${p.findings.map((i) => `<article><b>${esc([i.change, i.severity, i.group, i.device].join(" · "))}</b><h3>${esc(i.title)}</h3>${i.change === "Changed" ? "Previously · " + esc(i.previous) + "<br>" : ""}${esc(i.cause)}<p><b>${i.change === "Resolved" ? "Previous recommendation" : "Recommended action"}</b> &nbsp;${esc(i.fix)}</p></article>`).join("")}

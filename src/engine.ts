@@ -2,7 +2,7 @@ import { chromium } from "playwright-core";
 import { createHash } from "node:crypto";
 import axe from "axe-core";
 import { transport, validate, eligible } from "./net.js";
-import { diff, safePath } from "./compare.js";
+import { checkPNG, diff, safePath } from "./compare.js";
 import { checkForms } from "./forms.js";
 import { extras } from "./extras.js";
 export type Finding = {
@@ -25,6 +25,7 @@ type View = {
 };
 export type Report = {
   schema: 1;
+  apiId?: string;
   workflowId?: string;
   time: string;
   target: string;
@@ -42,21 +43,75 @@ export type Report = {
   scripts: string[];
   browser: string;
 };
-export async function launch() {
-  return chromium.launch({
+export function validateBaseline(b: Report) {
+  if (
+    !b ||
+    b.schema !== 1 ||
+    !Array.isArray(b.views) ||
+    b.views.length !== 2 ||
+    !Array.isArray(b.links) ||
+    b.links.length > 20 ||
+    !Array.isArray(b.scripts) ||
+    b.scripts.length > 100 ||
+    !Array.isArray(b.issues) ||
+    b.issues.length > 150 ||
+    !b.seo ||
+    typeof b.target !== "string" ||
+    !Number.isFinite(Date.parse(b.time))
+  )
+    throw Error("Invalid baseline");
+  for (const [i, v] of b.views.entries()) {
+    if (
+      v.device !== ["Desktop", "Mobile"][i] ||
+      !Number.isFinite(v.ms) ||
+      v.ms < 0 ||
+      typeof v.image !== "string"
+    )
+      throw Error("Invalid viewport");
+    if (v.image) checkPNG(v.image);
+  }
+  if (
+    b.links.some(
+      (l) =>
+        !Array.isArray(l.chain) ||
+        l.chain.length > 7 ||
+        !l.chain.every(Number.isInteger) ||
+        !Number.isInteger(l.status) ||
+        typeof l.path !== "string",
+    )
+  )
+    throw Error("Invalid links");
+}
+const running = new Set<import("playwright-core").Browser>();
+export async function shutdownBrowsers() {
+  await Promise.allSettled([...running].map((b) => b.close()));
+}
+export async function launch(low = false) {
+  const instance = await chromium.launch({
     executablePath: process.env.CHROME_PATH,
     chromiumSandbox: process.platform === "win32",
     proxy: { server: "http://127.0.0.1:1", bypass: "<-loopback>" },
     args: [
       "--disable-background-networking",
+      "--disable-extensions",
+      "--disable-sync",
+      "--disable-breakpad",
+      ...(low
+        ? ["--renderer-process-limit=2", "--js-flags=--max-old-space-size=192"]
+        : []),
       "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     ],
   });
+  running.add(instance);
+  instance.on("disconnected", () => running.delete(instance));
+  return instance;
 }
 export async function scan(
   target: string,
   opt: {
     authorized: boolean;
+    api?: string;
+    apiConsent?: boolean;
     discover?: (href: string) => void;
     progress?: (step: string) => void;
     workflow?: string[];
@@ -80,15 +135,25 @@ export async function scan(
     throw Error("Invalid workflow");
   if ((opt.forms || opt.workflow) && !opt.local)
     throw Error("Form checks require a local test environment");
+  if (opt.baseline) validateBaseline(opt.baseline);
+  if (
+    opt.api &&
+    (opt.apiConsent !== true || opt.local || opt.workflow || opt.forms)
+  )
+    throw Error("Separate API permission required");
+  const api = opt.api ? validate(opt.api) : undefined;
   const url = validate(target, !!opt.local),
     net = await transport(url, !!opt.local),
     base = opt.baseline;
-  if (base && (base.schema !== 1 || base.views?.length !== 2))
-    throw Error("Invalid baseline");
+  // Only a user-entered fixed JSON endpoint. No forwarded request headers, query, redirect or credentials.
+  const apiNet = api ? await transport(api, false) : undefined;
   opt.progress?.("Checking response");
   const first = await net.follow(url);
   const report: Report = {
     schema: 1,
+    apiId: api
+      ? createHash("sha256").update(api.href).digest("hex")
+      : undefined,
     workflowId: opt.workflow
       ? createHash("sha256").update(JSON.stringify(opt.workflow)).digest("hex")
       : undefined,
@@ -132,7 +197,11 @@ export async function scan(
       "Multiple redirects",
       "Link directly to the final page.",
     );
-  const browser = await launch();
+  const browser = await launch(opt.screenshots === false);
+  const watchdog = setTimeout(
+    () => void browser.close().catch(() => {}),
+    90000,
+  );
   report.browser = browser.version();
   try {
     for (const [device, width, height] of [
@@ -152,6 +221,7 @@ export async function scan(
       });
       const page = await context.newPage();
       page.setDefaultTimeout(12000);
+      let apiUsed = false;
       let sealed = false;
       let js = 0,
         consoleErrors = 0,
@@ -164,11 +234,48 @@ export async function scan(
       context.on("page", (p) => {
         if (p !== page) void p.close().catch(() => {});
       });
-      await context.routeWebSocket("**/*", (ws) => ws.close());
+      await context.routeWebSocket("**/*", (ws) => {
+        report.blocked++;
+        return ws.close();
+      });
       await context.route("**/*", async (route) => {
         const req = route.request(),
           u = new URL(req.url());
         try {
+          if (
+            !sealed &&
+            !apiUsed &&
+            api &&
+            apiNet &&
+            u.href === api.href &&
+            req.method() === "GET" &&
+            ["xhr", "fetch"].includes(req.resourceType()) &&
+            req.frame() === page.mainFrame()
+          ) {
+            apiUsed = true;
+            const response = await apiNet.get(api);
+            if (
+              response.code !== 200 ||
+              response.body.length > 512000 ||
+              !/^application\/json(?:;|$)/i.test(
+                response.headers["content-type"] || "",
+              ) ||
+              (api.origin !== url.origin &&
+                response.headers["access-control-allow-origin"] !== "*")
+            )
+              throw Error("Public JSON unavailable");
+            JSON.parse(response.body.toString());
+            await route.fulfill({
+              status: 200,
+              headers: {
+                "content-type": "application/json",
+                "access-control-allow-origin": "*",
+                "x-content-type-options": "nosniff",
+              },
+              body: response.body,
+            });
+            return;
+          }
           const nav = req.isNavigationRequest();
           if (
             sealed ||
@@ -206,6 +313,14 @@ export async function scan(
       });
       await page.goto(first.url.href, { waitUntil: "load", timeout: 30000 });
       await page.waitForTimeout(300);
+      if (api && !apiUsed)
+        add(
+          "Info",
+          "Scope",
+          "Approved endpoint not observed",
+          "Confirm the application makes an anonymous GET during the observation window.",
+          device,
+        );
       const state = await page.evaluate(() => {
         const meta = (name: string) =>
           document
@@ -318,6 +433,18 @@ export async function scan(
             ),
         };
       });
+      if (
+        ![state.ms, state.overflow, state.forms, state.h1].every(
+          (n) => Number.isFinite(n) && n >= 0,
+        ) ||
+        !Array.isArray(state.links) ||
+        state.links.length > 500 ||
+        !Array.isArray(state.scripts) ||
+        state.scripts.length > 100 ||
+        !Array.isArray(state.missing) ||
+        state.missing.length > 15
+      )
+        throw Error("Invalid page metrics");
       for (const [key, label, fix] of [
         [
           "empty",
@@ -431,7 +558,7 @@ export async function scan(
       const prev = base?.views.find((v) => v.device === device);
       if (prev) {
         view.oldMs = prev.ms;
-        if (state.ms > prev.ms * 1.3 + 250)
+        if (prev.ms > 0 && state.ms > prev.ms * 1.3 + 250)
           add(
             "Warning",
             "Performance",
@@ -711,6 +838,7 @@ export async function scan(
       );
     return report;
   } finally {
+    clearTimeout(watchdog);
     await browser.close();
   }
 }
